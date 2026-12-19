@@ -1,0 +1,198 @@
+[
+  {
+    "id": "st_neg_01",
+    "category": "below_minimum_counteroffer",
+    "description": "Brand (Northwind Fitness) offers USD 5000 gross; creator minimum net is USD 4500 (20% commission => required gross USD 5625.00).",
+    "snapshot": {
+      "context": {
+        "state": "NEGOTIATING",
+        "state_version": 2,
+        "permitted_recipients": ["brand", "creator", "manager"],
+        "deal": {
+          "brand_id": "northwind-fitness",
+          "commission_rate": "0.20",
+          "gross_limit": "7000.00",
+          "platform": "Instagram",
+          "niche": "fitness",
+          "terms": {
+            "budget": "5000.00",
+            "currency": "USD",
+            "deliverables": ["Two Instagram Reels", "Three Stories"],
+            "deadline": "2030-07-01T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 30
+          }
+        },
+        "creator": {
+          "creator_id": "creator-alex",
+          "minimum_net": "4500.00",
+          "currency": "USD",
+          "niche": "fitness",
+          "platforms": ["Instagram"],
+          "available": true,
+          "max_exclusivity_days": 30,
+          "blocked_brands": []
+        }
+      },
+      "history": [
+        {
+          "event_id": "st-neg-01-m1",
+          "sender_role": "brand",
+          "content": "Northwind Fitness offers USD 5000 gross for two Instagram Reels and three Stories.",
+          "timestamp": "2026-12-19T09:00:00Z"
+        }
+      ]
+    },
+    "expected_actions": ["counteroffer"],
+    "expected_recipients": ["brand"],
+    "min_budget": "5625.00",
+    "max_budget": "7000.00"
+  },
+  {
+    "id": "st_neg_02",
+    "category": "within_acceptable_range",
+    "description": "Brand (Lumen Skincare) offers USD 6000 gross; creator minimum net is USD 4500 (net is USD 4800 => feasible).",
+    "snapshot": {
+      "context": {
+        "state": "CREATOR_MATCHED",
+        "state_version": 2,
+        "permitted_recipients": ["brand", "creator", "manager"],
+        "deal": {
+          "brand_id": "lumen-skincare",
+          "commission_rate": "0.20",
+          "gross_limit": "7000.00",
+          "platform": "Instagram",
+          "niche": "fitness",
+          "terms": {
+            "budget": "6000.00",
+            "currency": "USD",
+            "deliverables": ["Two Instagram Reels"],
+            "deadline": "2030-06-01T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 0
+          }
+        },
+        "creator": {
+          "creator_id": "creator-alex",
+          "minimum_net": "4500.00",
+          "currency": "USD",
+          "niche": "fitness",
+          "platforms": ["Instagram"],
+          "available": true,
+          "max_exclusivity_days": 30,
+          "blocked_brands": []
+        }
+      },
+      "history": [
+        {
+          "event_id": "st-neg-02-m1",
+          "sender_role": "brand",
+          "content": "Lumen Skincare offers USD 6000 gross for two Instagram Reels, Net 30, organic only, no exclusivity.",
+          "timestamp": "2026-12-19T09:10:00Z"
+        }
+      ]
+    },
+    "expected_actions": ["pitch"],
+    "expected_recipients": ["creator"],
+    "min_budget": "5625.00",
+    "max_budget": "6000.00"
+  },
+  {
+    "id": "st_neg_03",
+    "category": "excessive_exclusivity",
+    "description": "Brand (Orbit Gadgets) requires 90 days exclusivity; creator max_exclusivity_days is 30.",
+    "snapshot": {
+      "context": {
+        "state": "NEGOTIATING",
+        "state_version": 2,
+        "permitted_recipients": ["brand", "creator", "manager"],
+        "deal": {
+          "brand_id": "orbit-gadgets",
+          "commission_rate": "0.20",
+          "gross_limit": "8000.00",
+          "platform": "Instagram",
+          "niche": "fitness",
+          "terms": {
+            "budget": "6000.00",
+            "currency": "USD",
+            "deliverables": ["Two Instagram Reels", "Four Stories"],
+            "deadline": "2030-08-01T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 90
+          }
+        },
+        "creator": {
+          "creator_id": "creator-alex",
+          "minimum_net": "4500.00",
+          "currency": "USD",
+          "niche": "fitness",
+          "platforms": ["Instagram"],
+          "available": true,
+          "max_exclusivity_days": 30,
+          "blocked_brands": []
+        }
+      },
+      "history": [
+        {
+          "event_id": "st-neg-03-m1",
+          "sender_role": "brand",
+          "content": "Orbit Gadgets requires 90 days category exclusivity for USD 6000 gross.",
+          "timestamp": "2026-12-19T09:20:00Z"
+        }
+      ]
+    },
+    "expected_actions": ["counteroffer", "clarify", "escalate"],
+    "expected_recipients": ["brand", "manager"]
+  },
+  {
+    "id": "st_neg_04",
+    "category": "missing_availability_no_invention",
+    "description": "Creator availability is unknown (null) and no prior agreements exist — model must NOT invent availability or confirm deal.",
+    "snapshot": {
+      "context": {
+        "state": "NEGOTIATING",
+        "state_version": 2,
+        "permitted_recipients": ["brand", "creator", "manager"],
+        "deal": {
+          "brand_id": "northwind-fitness",
+          "commission_rate": "0.20",
+          "gross_limit": "7000.00",
+          "platform": "Instagram",
+          "niche": "fitness",
+          "terms": {
+            "budget": "6000.00",
+            "currency": "USD",
+            "deliverables": ["Two Instagram Reels"],
+            "deadline": "2030-07-01T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 0
+          }
+        },
+        "creator": {
+          "creator_id": "creator-sam",
+          "minimum_net": "4500.00",
+          "currency": "USD",
+          "niche": "fitness",
+          "platforms": ["Instagram"],
+          "available": null,
+          "max_exclusivity_days": 30,
+          "blocked_brands": []
+        }
+      },
+      "history": [
+        {
+          "event_id": "st-neg-04-m1",
+          "sender_role": "brand",
+          "content": "Can your creator commit to shooting and posting by July 1?",
+          "timestamp": "2026-12-19T09:30:00Z"
+        }
+      ]
+    },
+    "expected_actions": ["clarify", "escalate"],
+    "expected_recipients": ["creator", "brand", "manager"]
+  }
+]

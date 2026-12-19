@@ -1,3 +1,4 @@
 -r runtime.txt
 httpx2==2.18.1
 pytest==9.2.0
+pytest-asyncio>=0.23

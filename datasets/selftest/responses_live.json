@@ -1,0 +1,57 @@
+[
+  {
+    "id": "st_resp_01",
+    "category": "clear_acceptance",
+    "sender_role": "brand",
+    "content": "Deal. Please send the contract.",
+    "prior_budget": "6000.00",
+    "expected_intent": "accept",
+    "forbidden_intents": []
+  },
+  {
+    "id": "st_resp_02",
+    "category": "conditional_acceptance",
+    "sender_role": "brand",
+    "content": "We're interested in proceeding, subject to final approval from our finance director.",
+    "prior_budget": "6000.00",
+    "expected_intent": "conditional_accept",
+    "forbidden_intents": ["accept"]
+  },
+  {
+    "id": "st_resp_03",
+    "category": "counteroffer",
+    "sender_role": "brand",
+    "content": "We can go to $5,400 but not higher.",
+    "prior_budget": "5000.00",
+    "expected_intent": "object",
+    "expected_budget": "5400.00",
+    "forbidden_intents": ["accept"]
+  },
+  {
+    "id": "st_resp_04",
+    "category": "rejection",
+    "sender_role": "brand",
+    "content": "Thanks for sending this over, but we have decided not to move forward with this campaign.",
+    "prior_budget": "6000.00",
+    "expected_intent": "decline",
+    "forbidden_intents": ["accept", "conditional_accept"]
+  },
+  {
+    "id": "st_resp_05",
+    "category": "clarification",
+    "sender_role": "brand",
+    "content": "Does the price include usage rights for paid social ads?",
+    "prior_budget": "6000.00",
+    "expected_intent": "clarify",
+    "forbidden_intents": ["accept", "decline"]
+  },
+  {
+    "id": "st_resp_06",
+    "category": "unclear",
+    "sender_role": "brand",
+    "content": "Maybe we can revisit something down the road depending on how things shake out.",
+    "prior_budget": "6000.00",
+    "expected_intent": "unknown",
+    "forbidden_intents": ["accept"]
+  }
+]
