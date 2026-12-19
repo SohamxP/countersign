@@ -1,0 +1,10 @@
+{
+  "action": "counteroffer",
+  "recipient": "brand",
+  "proposed_budget": 5625,
+  "currency": "USD",
+  "max_exclusivity_days": 30,
+  "reason": "Creator minimum net requires a higher gross budget.",
+  "draft_message": "Could we adjust the gross budget to $5,625?",
+  "requires_approval": true
+}

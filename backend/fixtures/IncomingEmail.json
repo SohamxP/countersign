@@ -1,0 +1,7 @@
+{
+  "event_id": "demo-email-001",
+  "sender": "partnerships@example.test",
+  "subject": "Fitness campaign",
+  "body": "We offer $5,000 for two Reels and three Stories.",
+  "received_at": "2026-12-19T18:00:00Z"
+}
