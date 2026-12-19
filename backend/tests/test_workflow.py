@@ -560,3 +560,171 @@ def test_hosted_session_requires_key(client, monkeypatch):
     session = client.login()
     client.headers.pop("X-Demo-Key")
     assert client.get("/api/dashboard", headers=session).status_code == 200
+
+
+class MockMessageAdapter:
+    """No real model calls: prove the adapter path can handle non-fixture text."""
+
+    def __init__(self, sessions, overrides=None):
+        self.sessions = sessions
+        self.overrides = overrides or {}
+        self.negotiations = 0
+
+    async def analyze_email(self, email):
+        assert self.sessions.kw["bind"].pool.checkedout() == 0
+        terms = {
+            "budget": "6000",
+            "currency": "USD",
+            "deliverables": ["Two Instagram Reels"],
+            "deadline": "2030-06-01T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 0,
+        }
+        excerpts = {
+            "budget": "6000",
+            "currency": "USD",
+            "deliverables": "two Instagram Reels",
+            "deadline": "2030-06-01",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": "No exclusivity",
+        }
+        return {
+            "classification": "sponsorship",
+            "campaign_terms": terms,
+            "evidence": [
+                {"field": k, "source_event_id": email.event_id, "excerpt": v}
+                for k, v in excerpts.items()
+            ],
+            "risks": [],
+            "missing_fields": [],
+            **self.overrides,
+        }
+
+    async def interpret_response(self, message, context):
+        assert self.sessions.kw["bind"].pool.checkedout() == 0
+        return {
+            "intent": "object",
+            "terms": {},
+            "summary": "Creator requests a higher fee",
+        }
+
+    async def negotiate(self, context, tools):
+        assert self.sessions.kw["bind"].pool.checkedout() == 0
+        self.negotiations += 1
+        profile = tools("get_creator_profile", {})
+        assert profile["creator_id"] == "creator_001"
+        if self.negotiations == 1:
+            action, recipient, amount = "pitch", "creator", "6000"
+        else:
+            action, recipient, amount = "counteroffer", "brand", "6500"
+        return {
+            "action": action,
+            "recipient": recipient,
+            "proposed_budget": amount,
+            "currency": "USD",
+            "requires_approval": True,
+            "reason": "Mock agent strategy",
+            "draft_message": f"Could we agree on USD {amount}?",
+        }
+
+
+def adapter_ingest(client):
+    response = client.post(
+        "/api/inbox/ingest",
+        json=fixture("CompleteEmail") | {
+            "event_id": "adapter-email",
+            "body": fixture("CompleteEmail")["body"] + " Please reply with interest.",
+        },
+    )
+    assert response.status_code == 202
+    return response.json()
+
+
+def run_adapter(client, gateway):
+    assert client.portal.call(
+        queue.run_one, client.app.state.sessions, None, gateway
+    )
+
+
+def test_injected_message_adapter_full_counteroffer(client):
+    from app.orchestration.adapters import Gateway
+
+    gateway = Gateway(MockMessageAdapter(client.app.state.sessions))
+    event = adapter_ingest(client)
+    run_adapter(client, gateway)
+    view = detail(client, event)
+    assert view["state"] == "PENDING_APPROVAL"
+    assert view["campaign_terms"]["budget"] == "6000"
+    assert view["creator_id"] == "creator_001"
+    assert len(view["messages"]) == 1
+    pitch = view["actions"][-1]
+    assert pitch["proposal"]["action"] == "pitch"
+    assert decide(client, pitch).status_code == 200
+
+    response = client.post(
+        "/api/deals/" + event["deal_id"] + "/reply",
+        json=fixture("CreatorReply") | {"body": "I'd like a larger fee, please."},
+    )
+    assert response.status_code == 202
+    run_adapter(client, gateway)
+    view = detail(client, event)
+    assert view["state"] == "PENDING_APPROVAL"
+    assert view["actions"][-1]["proposal"]["proposed_budget"] == "6500"
+    assert view["campaign_terms"]["budget"] == "6000"
+    assert decide(client, view["actions"][-1]).status_code == 200
+    assert detail(client, event)["state"] == "AWAITING_BRAND"
+    activity = client.get("/api/jobs/" + response.json()["job_id"]).json()["activity"]
+    assert activity[-1]["provider"] == "injected-adapter"
+    assert activity[-1]["tools"] == ["get_creator_profile"]
+
+
+def test_injected_spam_creates_no_offer(client):
+    from app.orchestration.adapters import Gateway
+
+    adapter = MockMessageAdapter(client.app.state.sessions, {"classification": "spam"})
+    event = adapter_ingest(client)
+    run_adapter(client, Gateway(adapter))
+    view = detail(client, event)
+    assert view["state"] == "CLARIFICATION_REQUIRED"
+    assert not view["actions"]
+    assert not view["offers"]
+    assert adapter.negotiations == 0
+
+
+def test_injected_missing_evidence_stays_unknown(client):
+    from app.orchestration.adapters import Gateway
+
+    adapter = MockMessageAdapter(client.app.state.sessions, {"evidence": []})
+    event = adapter_ingest(client)
+    run_adapter(client, Gateway(adapter))
+    view = detail(client, event)
+    assert view["campaign_terms"]["budget"] is None
+    assert view["state"] == "PENDING_APPROVAL"
+    assert view["actions"][-1]["proposal"]["action"] == "clarify"
+    assert not view["offers"]
+    assert adapter.negotiations == 0
+
+
+def test_injected_acceptance_not_auto_confirmed(client):
+    from app.orchestration.adapters import Gateway
+
+    event = approved_pitch(client)
+
+    class AcceptanceAdapter(MockMessageAdapter):
+        async def interpret_response(self, message, context):
+            return {"intent": "accept", "terms": {}, "summary": "Accepted"}
+
+    adapter = AcceptanceAdapter(client.app.state.sessions)
+    response = client.post(
+        "/api/deals/" + event["deal_id"] + "/reply",
+        json=fixture("InitialAcceptance"),
+    )
+    assert response.status_code == 202
+    run_adapter(client, Gateway(adapter))
+    view = detail(client, event)
+    assert view["state"] == "CLARIFICATION_REQUIRED"
+    assert len(view["actions"]) == 1
+    assert view["offers"][-1]["status"] == "proposed"
+    assert adapter.negotiations == 0

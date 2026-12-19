@@ -9,6 +9,7 @@ from app.models import agent_runs, deals, jobs, workspaces
 from app.orchestration.adapters import Gateway
 from app.orchestration.demo import process, stage
 from app.orchestration.dispatch import ScriptedProposals, dispatch
+from app.orchestration import live
 from app.orchestration.recovery import scan_due
 from app.orchestration.store import fetch, scoped
 from sqlalchemy import and_, func, or_, select
@@ -52,10 +53,12 @@ async def claim(sessions):
         )
 
 
-async def finish(sessions, claim_row, gateway=None):
+async def finish(sessions, claim_row, gateway=None, message_gateway=None):
     scripted = (claim_row.payload or {}).get("kind") in {"recover", "negotiate"}
+    injected = message_gateway is not None and not scripted
     started = monotonic()
     proposal = None
+    prepared = None
     tools = ()
     if scripted and claim_row.attempts <= MAX_ATTEMPTS:
         try:
@@ -66,6 +69,16 @@ async def finish(sessions, claim_row, gateway=None):
                 proposal, tools = result
         except Exception as exc:  # noqa: BLE001 - adapter failures use bounded retries below
             log.warning("Proposal unavailable (%s)", type(exc).__name__)
+    if injected and claim_row.attempts <= MAX_ATTEMPTS:
+        try:
+            # Stay within the existing 30-second job lease, including two
+            # sequential model calls. Writeback checks the lease again.
+            async with asyncio.timeout(25):
+                prepared = await live.prepare(sessions, claim_row, message_gateway)
+            if prepared:
+                tools = prepared.tools
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Message adapter unavailable (%s)", type(exc).__name__)
     async with sessions.begin() as session:
         job = await fetch(
             session,
@@ -98,6 +111,10 @@ async def finish(sessions, claim_row, gateway=None):
                         if not proposal:
                             raise ValueError("No proposal available")
                         await stage(session, row, proposal)
+                    elif injected:
+                        if prepared is None:
+                            raise ValueError("No message result available")
+                        await live.apply(session, job, row, prepared)
                     else:
                         await process(session, job, row)
             except Exception as exc:  # noqa: BLE001 - isolate each job and roll back its savepoint
@@ -105,15 +122,15 @@ async def finish(sessions, claim_row, gateway=None):
                 status = "queued" if job.attempts < MAX_ATTEMPTS else "failed"
                 error = "processing_error"
         payload = job.payload or {}
-        task = payload.get("kind", "fixture_message")
+        task = payload.get("kind", "adapter_message" if injected else "fixture_message")
         run_id = await session.scalar(
             agent_runs.insert()
             .values(
                 workspace_id=job.workspace_id,
                 deal_id=job.deal_id,
                 task=task,
-                provider="local-demo",
-                model="scripted",
+                provider="injected-adapter" if injected else "local-demo",
+                model="unreported" if injected else "scripted",
                 latency_ms=round((monotonic() - started) * 1000),
                 tools=list(tools),
                 outcome=status,
@@ -140,10 +157,10 @@ async def finish(sessions, claim_row, gateway=None):
         )
 
 
-async def run_one(sessions, gateway=None):
+async def run_one(sessions, gateway=None, message_gateway=None):
     job = await claim(sessions)
     if job:
-        await finish(sessions, job, gateway)
+        await finish(sessions, job, gateway, message_gateway)
     return job is not None
 
 
