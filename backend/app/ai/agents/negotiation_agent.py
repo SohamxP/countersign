@@ -7,6 +7,7 @@ import json
 from collections.abc import Callable
 from typing import Any, Literal
 
+from app.orchestration.diagnostics import note
 from app.ai.config import GATEWAY_MAX_TOOL_CALLS
 from app.ai.context_builder import ToolFacts, prefetch_negotiation_facts
 from app.ai.errors import AIGuardrailViolation, AIOutputInvalid, AIProviderError, AIQuotaExhausted
@@ -234,6 +235,7 @@ def safe_fallback_proposal(
     reason_detail: str,
 ) -> Proposal:
     """Return a contract-valid, policy-safe fallback proposal instead of unvalidated output."""
+    note("safety_fallback")
     if recovery and facts.requires_human_intervention:
         return Proposal(
             action="escalate",
@@ -312,6 +314,7 @@ async def _verify_proposal(
     max_tool_calls: int,
     recovery: bool,
 ) -> tuple[list[str], int, dict[str, Any]]:
+    note(f"proposal={proposal.action}/{proposal.recipient}")
     tool_results = dict(facts.tool_results)
     violations = evaluate_proposal_guardrails(
         proposal,
@@ -323,7 +326,9 @@ async def _verify_proposal(
     )
     if (proposal.action, proposal.recipient) not in facts.allowed_pairs:
         violations.append("Wrong action/recipient for this turn")
-    if proposal.action=="counteroffer" and calls_used >= min(max_tool_calls,GATEWAY_MAX_TOOL_CALLS):
+    if proposal.action == "counteroffer" and calls_used >= min(
+        max_tool_calls, GATEWAY_MAX_TOOL_CALLS
+    ):
         violations.append("No remaining validation budget")
     if (
         not violations
@@ -347,6 +352,26 @@ async def _verify_proposal(
             calls_used += 1
             violations.append("validate_counteroffer failed")
 
+    if violations:
+        codes = {
+            "Wrong ": "turn_pair",
+            "Counteroffer ": "requested_amount",
+            "Pitch ": "pitch_budget",
+            "Brand ": "pitch_origin",
+            "Use ": "offer_terms",
+            "action ": "action",
+            "proposed_budget ": "budget",
+            "validate_counteroffer ": "policy",
+            "brand-facing ": "confidentiality",
+        }
+        reasons = {
+            next(
+                (code for prefix, code in codes.items() if v.startswith(prefix)),
+                "guardrail",
+            )
+            for v in violations
+        }
+        note("blocked=" + ",".join(sorted(reasons)))
     return violations, calls_used, tool_results
 
 

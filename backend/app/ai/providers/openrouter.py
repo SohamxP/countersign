@@ -21,7 +21,6 @@ from app.ai.errors import (
     AIOutputInvalid,
     AIProviderError,
     AIQuotaExhausted,
-    redact_secret,
 )
 from app.ai.providers.base import (
     LLMUsage,
@@ -30,6 +29,7 @@ from app.ai.providers.base import (
     extract_json_text,
     strip_reasoning,
 )
+from app.orchestration.diagnostics import current,note
 from app.ai.quota import QuotaTracker
 from app.ai.validation import parse_and_validate
 
@@ -305,18 +305,31 @@ class OpenRouterProvider:
                     output_tokens=cached.get("output_tokens"),
                 )
                 self.last_usage = usage
+                note("cache_hit")
                 return cached, usage, active_model
 
             attempt = 0
             while True:
-                await self.quota.acquire()
+                trace = current.get()
+                try:
+                    await self.quota.acquire()
+                except AIQuotaExhausted:
+                    if trace:
+                        trace.stopped = "quota_exhausted"
+                    raise
+                if trace:
+                    trace.requests += 1
+                    trace.retries += int(attempt > 0)
+                    trace.switches += int(idx > 0 and attempt == 0)
                 started = time.monotonic()
                 try:
-                    response = await self._get_client().chat.completions.create(
-                        model=active_model,
-                        messages=prepared_messages,
-                        **params,
-                    )
+                    # SDK timeouts are per I/O phase. Also bound the whole request.
+                    async with asyncio.timeout(self.config.timeout):
+                        response = await self._get_client().chat.completions.create(
+                            model=active_model,
+                            messages=prepared_messages,
+                            **params,
+                        )
                 except Exception as exc:
                     latency_ms = round((time.monotonic() - started) * 1000)
                     self._record_usage(
@@ -326,9 +339,13 @@ class OpenRouterProvider:
                         output_tokens=None,
                         outcome=type(exc).__name__,
                     )
-                    safe_msg = redact_secret(str(exc), self.config.openrouter_api_key)
+                    safe_msg = "upstream failure"
 
+                    if isinstance(exc, (TimeoutError, openai.APITimeoutError)):
+                        note("provider_timeout")
                     if _is_quota_error(exc):
+                        if trace:
+                            trace.stopped = "rate_limited"
                         raise AIQuotaExhausted(
                             f"OpenRouter free quota exhausted for {active_model}: {safe_msg}"
                         ) from None
@@ -358,7 +375,12 @@ class OpenRouterProvider:
                     last_exc = AIProviderError(
                         f"OpenRouter request failed ({active_model}): {safe_msg}"
                     )
-                    if idx + 1 < len(chain) and _status_code(exc) in {500, 502, 503, 504}:
+                    if idx + 1 < len(chain) and _status_code(exc) in {
+                        500,
+                        502,
+                        503,
+                        504,
+                    }:
                         log.warning(
                             "openrouter_provider_error model=%s switching_to=%s",
                             active_model,
@@ -373,7 +395,9 @@ class OpenRouterProvider:
                     getattr(resp_usage, "prompt_tokens", None) if resp_usage else None
                 )
                 out_tokens = (
-                    getattr(resp_usage, "completion_tokens", None) if resp_usage else None
+                    getattr(resp_usage, "completion_tokens", None)
+                    if resp_usage
+                    else None
                 )
                 usage = self._record_usage(
                     model=active_model,
@@ -382,6 +406,14 @@ class OpenRouterProvider:
                     output_tokens=out_tokens,
                     outcome="ok",
                 )
+                if trace:
+                    reported = getattr(response, "model", None)
+                    if reported in self.config.models and reported not in trace.models:
+                        trace.models.append(reported)
+                    if in_tokens is not None:
+                        trace.input_tokens = (trace.input_tokens or 0) + in_tokens
+                    if out_tokens is not None:
+                        trace.output_tokens = (trace.output_tokens or 0) + out_tokens
                 normalized = self._normalize_response(response, active_model, usage)
                 if (normalized.get("content") or "").strip() or normalized.get("tool_calls"):
                     self._write_cache(cache_key, normalized)

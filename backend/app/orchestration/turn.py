@@ -70,6 +70,11 @@ def request_amount(turn):
     )
     if len(numbers) != 1 or Decimal(numbers[0].replace(",", "")) != amount:
         return None
+    if any(
+        code != current.currency
+        for code in re.findall(r"\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b", text.upper())
+    ):
+        return None
     if current.currency.lower() not in text.lower() and not (
         terms.currency is None or (current.currency == "USD" and "$" in text)
     ):

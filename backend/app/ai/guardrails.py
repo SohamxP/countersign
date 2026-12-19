@@ -96,7 +96,23 @@ def _amount_in_text(amount: Decimal, text: str) -> bool:
         else:
             variants.add(f"{int(val):,}")
     pattern = "|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True))
-    return bool(re.search(rf"(?<!\d)(?:{pattern})(?!\d)", text))
+    return bool(re.search(rf"(?<!\d)(?:{pattern})(?!\d|[.]\d)", text))
+
+
+def _consistent_money(draft, currency, amount):
+    """Reject conflicting currency or amount quotes in a live offer."""
+    amounts = re.findall(
+        r"(?:\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b|[$€£₹])\s*([\d,]+(?:\.\d+)?)",
+        draft,
+        re.I,
+    )
+    codes = re.findall(r"\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b", draft.upper())
+    symbols = {"€": "EUR", "£": "GBP", "₹": "INR"}
+    return (
+        all(code == currency for code in codes)
+        and all(mark not in draft or currency == code for mark, code in symbols.items())
+        and all(Decimal(value.replace(",", "")) == amount for value in amounts)
+    )
 
 
 def check_brand_confidentiality_leaks(
@@ -332,6 +348,7 @@ def evaluate_proposal_guardrails(
                 proposal.proposed_budget is None
                 or proposal.currency != context.campaign_terms.currency
                 or not _amount_in_text(proposal.proposed_budget, draft)
+                or not _consistent_money(draft,proposal.currency,proposal.proposed_budget)
                 or proposal.max_exclusivity_days
                 not in (None, context.campaign_terms.exclusivity_days)
             ):

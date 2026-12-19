@@ -3,6 +3,7 @@
 import asyncio
 from threading import Lock
 from app.orchestration.turn import Turn
+from app.orchestration.diagnostics import current
 from collections.abc import Callable
 from typing import Protocol
 
@@ -39,7 +40,7 @@ class Gateway:
     """Bound in-flight calls per process. Each proposal gets its own tool budget."""
 
     def __init__(
-        self, adapter: ProposalAdapter, concurrency: int = 2, timeout: float = 15
+        self, adapter: ProposalAdapter, concurrency: int = 2, timeout: float = 25
     ):
         if concurrency < 1 or timeout <= 0:
             raise ValueError("Positive limits required")
@@ -125,6 +126,8 @@ class Gateway:
             result = invoke(snapshot, name, arguments)
             with lock:
                 calls.append(name)
+                if trace := current.get():
+                    trace.tools.append(name)
             return result
 
         method = self.adapter.recover_deal if recovery else self.adapter.negotiate

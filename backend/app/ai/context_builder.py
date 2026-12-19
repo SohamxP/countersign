@@ -239,15 +239,23 @@ def derive_negotiation_policy(
         actions = tuple(dict.fromkeys(a for a, _ in pairs))
         return actions, tuple(pairs), rec_budget, None
 
-    if isinstance(context,Turn) and context.interpretation:
-        amount=request_amount(context)
-        if (amount is not None and (gross_limit is None or amount<=gross_limit)
-                and (req_gross is None or amount>=req_gross)):
-            return ("counteroffer",), (("counteroffer","brand"),), f"{amount:.2f}", None
-        sender=context.conversation_history[-1].sender_role
-        return ("clarify",), (("clarify",sender),), None,None
-    if isinstance(context,Turn) and context.stage=="CREATOR_MATCHED":
-        return ("pitch",), (("pitch","creator"),), None,None
+    if isinstance(context, Turn) and context.interpretation:
+        amount = request_amount(context)
+        if (
+            amount is not None
+            and (gross_limit is None or amount <= gross_limit)
+            and (req_gross is None or amount >= req_gross)
+        ):
+            return (
+                ("counteroffer",),
+                (("counteroffer", "brand"),),
+                f"{amount:.2f}",
+                None,
+            )
+        sender = context.conversation_history[-1].sender_role
+        return ("clarify",), (("clarify", sender),), None, None
+    if isinstance(context, Turn) and context.stage == "CREATOR_MATCHED":
+        return ("pitch",), (("pitch", "creator"),), None, None
 
     # 7. Everything passes & feasible
     if terms.budget is not None:

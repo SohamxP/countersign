@@ -276,6 +276,40 @@ def test_ledger_records_phase_spend(tmp_path):
     from app.ai.ledger import get_daily_ledger_spend, record_ledger_spend
 
     ledger_path = tmp_path / "ledger.json"
-    record_ledger_spend(ledger_path, phase="B", requests=6, model="gemma", day="2026-12-19")
-    record_ledger_spend(ledger_path, phase="D", requests=4, model="gemma", day="2026-12-19")
+    record_ledger_spend(
+        ledger_path, phase="B", requests=6, model="gemma", day="2026-12-19"
+    )
+    record_ledger_spend(
+        ledger_path, phase="D", requests=4, model="gemma", day="2026-12-19"
+    )
     assert get_daily_ledger_spend(ledger_path, day="2026-12-19") == 10
+
+
+def test_per_job_trace_on_retry_and_rate_limit():
+    from app.orchestration.diagnostics import Trace, current
+
+    response = _resp("ok")
+    response.model = "nvidia/nemotron-3.5-super-vl:free"
+    provider, _, _, _ = _make_provider(
+        [TimeoutError(), response, _StatusError("private", 429)]
+    )
+
+    async def run():
+        trace = Trace()
+        token = current.set(trace)
+        try:
+            await provider.generate([])
+            assert (trace.requests, trace.retries, trace.models) == (
+                2,
+                1,
+                [response.model],
+            )
+            assert (trace.input_tokens, trace.output_tokens) == (10, 5)
+            with pytest.raises(AIQuotaExhausted):
+                await provider.generate([])
+            assert trace.requests == 3 and trace.stopped == "rate_limited"
+            assert "private" not in trace.summary()
+        finally:
+            current.reset(token)
+
+    asyncio.run(run())
