@@ -73,10 +73,11 @@ class Gateway:
             self.adapter.interpret_response, Interpretation, message, context
         )
 
-    async def propose(self, deal_id: str, snapshot: ToolSnapshot, *, recovery=False):
+    @staticmethod
+    def context_from_snapshot(deal_id: str, snapshot: ToolSnapshot) -> NegotiationContext:
         facts = snapshot.context
         creator = facts.creator
-        context = NegotiationContext(
+        return NegotiationContext(
             deal_id=deal_id,
             state_version=facts.state_version,
             campaign_terms=facts.deal.terms,
@@ -97,6 +98,9 @@ class Gateway:
             conversation_history=snapshot.history,
             agency_policy={"commission_rate": facts.deal.commission_rate},
         )
+
+    async def propose(self, deal_id: str, snapshot: ToolSnapshot, *, recovery=False):
+        context = self.context_from_snapshot(deal_id, snapshot)
         calls = []
         attempts = 0
 

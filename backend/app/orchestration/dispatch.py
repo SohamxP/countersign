@@ -3,7 +3,7 @@
 from app.models import deals, messages
 from app.orchestration.demo import candidates, review_context
 from app.orchestration.store import fetch, scoped
-from app.schemas.contracts import ConversationMessage, Proposal
+from app.schemas.contracts import ConversationMessage, IncomingEmail, Proposal
 from app.tools.readonly import ToolSnapshot
 
 
@@ -29,34 +29,38 @@ class ScriptedProposals:
         )
 
 
+async def _snapshot(db, row):
+    profiles = await candidates(db, row.workspace_id)
+    query = (
+        scoped(messages, row.workspace_id)
+        .where(messages.c.deal_id == row.id)
+        .order_by(messages.c.created_at, messages.c.id)
+    )
+    history = tuple(
+        ConversationMessage(
+            event_id=m.event_id,
+            sender_role=m.sender_role,
+            content=m.content,
+            timestamp=m.occurred_at,
+        )
+        for m in (await db.execute(query)).mappings()
+    )
+    return ToolSnapshot(
+        context=review_context(row, profiles),
+        history=history,
+        alternatives=tuple(c for c in profiles if c.creator_id != row.creator_id),
+    )
+
+
+
 async def snapshot(sessions, job):
     async with sessions.begin() as db:
         row = await fetch(
             db, scoped(deals, job.workspace_id).where(deals.c.id == job.deal_id)
         )
-        if row.state_version != job.payload["version"]:
+        if row is None or row.state_version != job.payload["version"]:
             return None
-        profiles = await candidates(db, job.workspace_id)
-        query = (
-            scoped(messages, row.workspace_id)
-            .where(messages.c.deal_id == row.id)
-            .order_by(messages.c.created_at, messages.c.id)
-        )
-        history = tuple(
-            ConversationMessage(
-                event_id=m.event_id,
-                sender_role=m.sender_role,
-                content=m.content,
-                timestamp=m.occurred_at,
-            )
-            for m in (await db.execute(query)).mappings()
-        )
-        return ToolSnapshot(
-            context=review_context(row, profiles),
-            history=history,
-            alternatives=tuple(c for c in profiles if c.creator_id != row.creator_id),
-        )
-
+        return await _snapshot(db, row)
 
 async def dispatch(sessions, job, gateway):
     data = await snapshot(sessions, job)
@@ -75,3 +79,51 @@ async def dispatch(sessions, job, gateway):
     ):
         raise ValueError("Unexpected proposal for demo step")
     return proposal, tools
+
+
+async def dispatch_message(sessions, job, gateway):
+    """Load a versioned input in a short transaction, then call the agent.
+
+    This function returns a typed result only. The worker must recheck its
+    lease and deal version before any write. It does not stage an action.
+    """
+    async with sessions.begin() as db:
+        row = await fetch(
+            db, scoped(deals, job.workspace_id).where(deals.c.id == job.deal_id)
+        )
+        if row is None or row.state_version != job.payload["version"]:
+            return None
+        message = await fetch(
+            db,
+            scoped(messages, row.workspace_id).where(
+                messages.c.deal_id == row.id,
+                messages.c.id == job.payload["message_id"],
+            ),
+        )
+        if message is None or message.direction != "incoming":
+            raise ValueError("Incoming message unavailable")
+        if row.state == "RECEIVED" and message.sender_role == "brand":
+            event = IncomingEmail(
+                event_id=message.event_id,
+                sender=message.sender,
+                subject=message.subject,
+                body=message.content,
+                received_at=message.occurred_at,
+            )
+            context = None
+        elif row.state == "NEGOTIATING" and message.sender_role in {"brand", "creator"}:
+            event = ConversationMessage(
+                event_id=message.event_id,
+                sender_role=message.sender_role,
+                content=message.content,
+                timestamp=message.occurred_at,
+            )
+            data = await _snapshot(db, row)
+            context = gateway.context_from_snapshot(row.id, data)
+        else:
+            raise ValueError("Unexpected incoming message or deal state")
+
+    # No database session or lock is held during provider/network calls.
+    if isinstance(event, IncomingEmail):
+        return await gateway.analyze_email(event)
+    return await gateway.interpret_response(event, context)
