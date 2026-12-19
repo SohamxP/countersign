@@ -498,3 +498,52 @@ def test_job_activity_is_scoped_and_synthetic(client):
     assert follow["input_tokens"] is None
     assert follow["latency_ms"] >= 0
     assert fixture("CompleteEmail")["body"] not in json.dumps(original)
+
+
+def test_independent_deals_run_in_parallel(client, monkeypatch):
+    import asyncio
+
+    first = ingest(client)
+    second = client.post(
+        "/api/inbox/ingest", json=fixture("CompleteEmail") | {"event_id": "parallel"}
+    ).json()
+    process = queue.process
+    arrivals = set()
+
+    async def rendezvous(session, job, row):
+        arrivals.add(row.id)
+        async with asyncio.timeout(2):
+            while len(arrivals) < 2:
+                await asyncio.sleep(0.01)
+        await process(session, job, row)
+
+    monkeypatch.setattr(queue, "process", rendezvous)
+
+    async def work():
+        task = asyncio.create_task(queue.worker(client.app.state.sessions, 48, 2))
+        try:
+            async with asyncio.timeout(4):
+                while len(arrivals) < 2:
+                    await asyncio.sleep(0.01)
+                while True:
+                    async with client.app.state.sessions() as db:
+                        from sqlalchemy import select
+
+                        states = (
+                            await db.scalars(
+                                select(jobs.c.status).where(
+                                    jobs.c.workspace_id == client.ws
+                                )
+                            )
+                        ).all()
+                    if states == ["completed", "completed"]:
+                        break
+                    await asyncio.sleep(0.01)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    client.portal.call(work)
+    assert arrivals == {first["deal_id"], second["deal_id"]}
+    for event in (first, second):
+        assert len(detail(client, event)["actions"]) == 1
