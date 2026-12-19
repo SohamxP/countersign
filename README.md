@@ -58,6 +58,30 @@ Stalls use a separate timestamp so the negotiation state is retained.
 
 The migration includes workspace-scoped foreign keys. Future data routes must
 authorize the workspace and scope every query. No user-data routes are enabled.
-The next backend step is deterministic matching and financial policy tests,
-followed by queued ingestion, approval and simulated messaging. Provider settings
-are placeholders. There is no inference, delivery, worker or deployment yet.
+
+## Phase 2 backend
+
+The [engines](backend/app/engines) run in memory. Use backend-supplied, workspace-scoped
+facts for `Deal`, `Candidate` and `ReviewContext`. Run the focused tests with
+`python -m pytest -q backend/tests/test_{finance,matching,policy,tools}.py` in Bash or Zsh.
+
+- Commission is a fraction of gross. Round net down and required gross up to cents.
+  At 20%, a $5,000 budget nets $4,000. A $4,500 minimum needs $5,625 gross.
+  Missing inputs and currency mismatches require clarification. No FX conversion.
+- Ranking excludes confirmed conflicts and applies the tighter of the campaign
+  budget and policy ceiling. A negotiable shortfall earns zero finance points.
+  Score weights are niche 30, finance 25, audience 20, engagement 10, preference
+  10 and past performance 5. Tags use case-insensitive exact matches. Engagement
+  earns full points at 10%. Past performance is a fraction from 0 to 1. Unknown
+  signals earn zero. The top three sort by score then creator ID.
+- Review checks structured fields only. A brand request can exceed the current
+  campaign budget within policy. Creator offers cannot. A manager still needs to
+  check the draft against the terms. Revalidate against live facts and the stored
+  version before any future approval.
+- [Read-only tools](backend/app/tools/readonly.py) accept a backend-built snapshot,
+  a tool name and an argument object. Only the last two come from the agent.
+  No tool writes to the database, approves an offer or sends a message.
+
+Next work covers workspace authorization, transactional state changes, queued
+ingestion, manager approval and simulated messaging. There is no inference,
+delivery, worker or deployment yet.
