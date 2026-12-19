@@ -1,0 +1,13 @@
+@import "frappe-ui/style.css";
+
+/* DesktopShell fills its parent, so the chain above it needs a height. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* frappe-ui themes its components, not the page behind them. */
+body {
+  @apply bg-surface-base text-base text-ink-gray-8;
+}
