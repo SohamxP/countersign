@@ -728,3 +728,125 @@ def test_injected_acceptance_not_auto_confirmed(client):
     assert len(view["actions"]) == 1
     assert view["offers"][-1]["status"] == "proposed"
     assert adapter.negotiations == 0
+
+
+class MockAcceptanceAdapter(MockMessageAdapter):
+    async def interpret_response(self, message, context):
+        if message.content == "I'd like a larger fee, please.":
+            return await super().interpret_response(message, context)
+        # Deliberately overconfident model; backend must check source text.
+        return {"intent": "accept", "terms": {}, "summary": "Accepted"}
+
+
+def live_reply(client, event, gateway, name, body):
+    response = client.post(
+        "/api/deals/" + event["deal_id"] + "/reply",
+        json=fixture(name) | {"body": body},
+    )
+    assert response.status_code == 202
+    run_adapter(client, gateway)
+    return detail(client, event)
+
+
+def live_counter(client):
+    from app.orchestration.adapters import Gateway
+
+    gateway = Gateway(MockAcceptanceAdapter(client.app.state.sessions))
+    event = adapter_ingest(client)
+    run_adapter(client, gateway)
+    assert decide(client, detail(client, event)["actions"][-1]).status_code == 200
+    view = live_reply(
+        client, event, gateway, "CreatorReply", "I'd like a larger fee, please."
+    )
+    assert view["campaign_terms"]["budget"] == "6000"
+    assert view["actions"][-1]["proposal"]["action"] == "counteroffer"
+    assert decide(client, view["actions"][-1]).status_code == 200
+    assert detail(client, event)["state"] == "AWAITING_BRAND"
+    return event, gateway
+
+
+def live_confirmation(client):
+    event, gateway = live_counter(client)
+    view = live_reply(
+        client, event, gateway, "BrandAcceptance",
+        "We accept USD 6500.00 gross with all other campaign terms unchanged.",
+    )
+    assert view["state"] == "PENDING_APPROVAL"
+    assert view["campaign_terms"]["budget"] == "6500"
+    assert view["actions"][-1]["proposal"]["recipient"] == "creator"
+    assert decide(client, view["actions"][-1]).status_code == 200
+    view = live_reply(
+        client, event, gateway, "CreatorAcceptance",
+        "I accept USD 6500.00 gross with all other campaign terms unchanged.",
+    )
+    assert view["state"] == "PENDING_APPROVAL"
+    action = view["actions"][-1]
+    assert action["proposal"]["action"] == "confirm"
+    assert view["offers"][-1]["status"] == "proposed"
+    return event, action
+
+
+def test_live_counteroffer_requires_manager_confirmation(client):
+    event, action = live_confirmation(client)
+    outgoing_before = [
+        m for m in detail(client, event)["messages"] if m["direction"] == "outgoing"
+    ]
+    assert decide(client, action, state_version=1).status_code == 409
+    assert decide(client, action).status_code == 200
+    view = detail(client, event)
+    assert view["state"] == "CONFIRMED"
+    assert view["offers"][-1]["status"] == "confirmed"
+    assert [m for m in view["messages"] if m["direction"] == "outgoing"] == outgoing_before
+    assert decide(client, action).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "We accept USD 6600 gross with all other campaign terms unchanged.",
+        "We accept EUR 6500 gross with all other campaign terms unchanged.",
+        "We accept USD 6500 gross with all other campaign terms unchanged, if you add a Reel.",
+        "We do not accept USD 6500 gross with all other campaign terms unchanged.",
+        "Yes, maybe.",
+    ],
+)
+def test_live_acceptance_does_not_trust_model_alone(client, body):
+    event, gateway = live_counter(client)
+    view = live_reply(client, event, gateway, "BrandAcceptance", body)
+    assert view["state"] == "CLARIFICATION_REQUIRED"
+    assert view["campaign_terms"]["budget"] == "6000"
+    assert len(view["actions"]) == 2
+
+
+@pytest.mark.parametrize("party", ["brand", "creator"])
+def test_live_confirmation_rechecks_original_evidence(client, party):
+    from app.models import messages
+
+    event, action = live_confirmation(client)
+    proof = action["proposal"]
+    with client.engine.begin() as db:
+        db.execute(
+            messages.update()
+            .where(
+                messages.c.workspace_id == client.ws,
+                messages.c.event_id == proof[party + "_event_id"],
+            )
+            .values(content="Actually, we do not agree.")
+        )
+    assert decide(client, action).status_code == 409
+    assert detail(client, event)["state"] == "PENDING_APPROVAL"
+
+
+def test_live_initial_acceptance_without_explicit_brand_proof(client):
+    from app.orchestration.adapters import Gateway
+
+    gateway = Gateway(MockAcceptanceAdapter(client.app.state.sessions))
+    event = adapter_ingest(client)
+    run_adapter(client, gateway)
+    assert decide(client, detail(client, event)["actions"][-1]).status_code == 200
+    view = live_reply(
+        client, event, gateway, "InitialAcceptance",
+        "I accept USD 6000.00 gross with all other campaign terms unchanged.",
+    )
+    assert view["state"] == "CLARIFICATION_REQUIRED"
+    assert len(view["actions"]) == 1

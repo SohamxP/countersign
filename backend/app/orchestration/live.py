@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from app.engines.matching import rank_creators
 from app.models import brands, deals, messages
+from app.orchestration.acceptance import apply_explicit_acceptance
 from app.orchestration.demo import campaign, candidates, stage
 from app.orchestration.dispatch import dispatch_message, snapshot
 from app.orchestration.store import fetch, scoped, transition
@@ -225,4 +226,6 @@ async def apply(session, job, row, prepared: PreparedMessage):
         )
         .returning(deals),
     )
+    if await apply_explicit_acceptance(session, row, source, result):
+        return
     await stage(session, row, prepared.proposal)

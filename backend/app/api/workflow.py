@@ -22,6 +22,7 @@ from app.models import (
     pending_actions,
     workspaces,
 )
+from app.orchestration.acceptance import live_agreement_proposal
 from app.orchestration.demo import (
     agreement_proposal,
     campaign,
@@ -442,7 +443,12 @@ async def confirm(scope, row, action, decision):
             != proof.brand_event_id
         ):
             raise HTTPException(409, "Agreed terms changed")
-        check = await agreement_proposal(scope.db, row, proof, offer)
+        verify = (
+            live_agreement_proposal
+            if row.provenance.get("adapter") == "injected"
+            else agreement_proposal
+        )
+        check = await verify(scope.db, row, proof, offer)
         if not check:
             raise HTTPException(409, "Acceptance evidence changed")
         result = await review(scope.db, row, check, action.deal_version)
