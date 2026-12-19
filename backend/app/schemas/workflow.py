@@ -35,11 +35,22 @@ class Message(Contract):
     simulated: bool
 
 
+class Confirmation(Contract):
+    """Internal decision only. Never returned by the negotiation agent."""
+
+    action: Literal["confirm"] = "confirm"
+    offer_version: int
+    creator_id: Text
+    brand_event_id: Text
+    creator_event_id: Text
+    requires_approval: Literal[True] = True
+
+
 class Action(Contract):
     id: Text
     status: Literal["pending", "approved", "rejected", "stale"]
     deal_version: int
-    proposal: Proposal
+    proposal: Proposal | Confirmation
 
 
 class Offer(Contract):

@@ -302,3 +302,46 @@ def test_brand_yes_without_offer(client):
     view = respond(client, event, "BrandAcceptance")
     assert view["state"] == "CLARIFICATION_REQUIRED"
     assert view["campaign_terms"]["budget"] == "5000"
+
+
+def agreed(client):
+    event = approved_pitch(client)
+    for name in ("CreatorReply", "BrandAcceptance"):
+        view = respond(client, event, name)
+        assert decide(client, view["actions"][-1]).status_code == 200
+    return event
+
+
+@pytest.mark.parametrize("choice", ["approve", "reject"])
+def test_confirmation(client, choice):
+    event = agreed(client)
+    view = respond(client, event, "CreatorAcceptance")
+    assert view["state"] == "PENDING_APPROVAL"
+    action = view["actions"][-1]
+    assert action["proposal"]["action"] == "confirm"
+    assert decide(client, action, edited_draft="send").status_code == 422
+    assert decide(client, action, choice).status_code == 200
+    assert decide(client, action).status_code == 409
+    final = detail(client, event)
+    assert final["messages"] == view["messages"]
+    assert final["state"] == ("CONFIRMED" if choice == "approve" else "REJECTED")
+    assert final["offers"][-1]["status"] == final["state"].lower()
+
+
+def test_conditional_or_mismatched_acceptance(client):
+    event = approved_pitch(client)
+    assert (
+        respond(client, event, "CreatorAcceptance")["state"] == "CLARIFICATION_REQUIRED"
+    )
+    email = fixture("CompleteEmail") | {"event_id": "fresh"}
+    other = client.post("/api/inbox/ingest", json=email).json()
+    run(client)
+    assert decide(client, detail(client, other)["actions"][-1]).status_code == 200
+    view = respond(
+        client,
+        other,
+        "CreatorAcceptance",
+        event_id="conditional",
+        body="Yes, if you double the budget.",
+    )
+    assert view["state"] == "CLARIFICATION_REQUIRED"

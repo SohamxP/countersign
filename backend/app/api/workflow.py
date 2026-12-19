@@ -21,7 +21,7 @@ from app.models import (
     pending_actions,
     workspaces,
 )
-from app.orchestration.demo import campaign, candidates, review
+from app.orchestration.demo import campaign, candidates, current_offer, review
 from app.orchestration.store import fetch, scoped, transition
 from app.schemas.contracts import (
     IncomingEmail,
@@ -33,6 +33,7 @@ from app.schemas.contracts import (
 from app.schemas.workflow import (
     Action,
     Approval,
+    Confirmation,
     Dashboard,
     DealSummary,
     DealView,
@@ -230,6 +231,8 @@ async def decide(scope, action_id, decision):
         or decision.state_version != row.state_version
     ):
         raise HTTPException(409, "Stale or already reviewed action")
+    if action.action == "confirm":
+        return await confirm(scope, row, action, decision)
     proposal = Proposal.model_validate(action.proposal)
     approved = isinstance(decision, Approval)
     target = "REJECTED"
@@ -355,3 +358,61 @@ async def dashboard(scope: Demo) -> Dashboard:
         ),
     )
     return Dashboard.model_validate(totals)
+
+
+async def confirm(scope, row, action, decision):
+    proof = Confirmation.model_validate(action.proposal)
+    approved = isinstance(decision, Approval)
+    if approved and decision.edited_draft:
+        raise HTTPException(422, "Confirmation has no outgoing draft")
+    offer = await current_offer(scope.db, row, "creator")
+    if (
+        not offer
+        or offer.version != proof.offer_version
+        or row.creator_id != proof.creator_id
+    ):
+        raise HTTPException(409, "Offer or creator changed")
+    if approved:
+        terms = campaign(row).terms
+        if (
+            terms != type(terms).model_validate(offer.terms)
+            or terms.budget != offer.amount
+            or row.budget != offer.amount
+            or row.currency != offer.currency
+            or row.provenance.get("budget_event_id") != proof.brand_event_id
+        ):
+            raise HTTPException(409, "Agreed terms changed")
+        check = Proposal(
+            action="counteroffer",
+            recipient="creator",
+            proposed_budget=offer.amount,
+            currency=offer.currency,
+            requires_approval=True,
+            reason="Revalidate accepted terms",
+            draft_message="Internal confirmation check",
+        )
+        result = await review(scope.db, row, check, action.deal_version)
+        if not result.ready_for_review:
+            raise HTTPException(409, detail=list(result.blockers))
+    await scope.db.execute(
+        offers.update()
+        .where(offers.c.workspace_id == scope.workspace, offers.c.id == offer.id)
+        .values(status="confirmed" if approved else "rejected")
+    )
+    await transition(scope.db, row, "CONFIRMED" if approved else "REJECTED")
+    updated = await fetch(
+        scope.db,
+        pending_actions.update()
+        .where(
+            pending_actions.c.workspace_id == scope.workspace,
+            pending_actions.c.id == action.id,
+        )
+        .values(
+            status="approved" if approved else "rejected",
+            reviewer_id="manager",
+            reviewed_at=func.now(),
+            review_notes=decision.notes,
+        )
+        .returning(pending_actions),
+    )
+    return project(Action, updated)

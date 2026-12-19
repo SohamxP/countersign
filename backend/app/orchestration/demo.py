@@ -8,6 +8,7 @@ from app.engines.policy import ReviewContext, validate_proposed_action
 from app.models import creators, deals, messages, offers, pending_actions
 from app.orchestration.store import fetch, scoped, transition
 from app.schemas.contracts import CampaignTerms, Proposal
+from app.schemas.workflow import Confirmation
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 
@@ -20,6 +21,7 @@ COMPLETE = body("CompleteEmail")
 INCOMPLETE = body("IncomingEmail")
 OBJECTION = body("CreatorReply")
 BRAND_YES = body("BrandAcceptance")
+CREATOR_YES = body("CreatorAcceptance")
 
 
 def campaign(row):
@@ -203,6 +205,31 @@ async def process(session, job, row):
                 reason="Brand accepted the requested fee.",
                 draft_message="The brand approved USD 6500 gross. Do you accept with the other terms unchanged?",
             )
+    elif (
+        row.state == "NEGOTIATING"
+        and message.sender_role == "creator"
+        and message.content == CREATOR_YES
+    ):
+        offer = await current_offer(session, row, "creator")
+        if offer and offer.amount == 6500 and row.provenance.get("budget_event_id"):
+            confirmation = Confirmation(
+                offer_version=offer.version,
+                creator_id=row.creator_id,
+                brand_event_id=row.provenance["budget_event_id"],
+                creator_event_id=message.event_id,
+            )
+            row = await transition(session, row, "PENDING_APPROVAL")
+            await session.execute(
+                pending_actions.insert().values(
+                    workspace_id=row.workspace_id,
+                    deal_id=row.id,
+                    deal_version=row.state_version,
+                    action="confirm",
+                    draft="",
+                    proposal=confirmation.model_dump(mode="json"),
+                )
+            )
+            return
     await stage(session, row, proposal)
 
 
