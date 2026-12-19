@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import {
+  Badge,
+  DesktopShell,
+  Sidebar,
+  SidebarCard,
+  SidebarCollapseToggle,
+  SidebarHeader,
+  SidebarItem,
+  SidebarLabel,
+  useColorScheme,
+} from "frappe-ui";
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+import { useDashboard, useRecovery } from "../api/queries";
+import { isActive, useJobs } from "../jobs/useJobs";
+import { session } from "../session";
+
+const route = useRoute();
+const { toggleColorScheme } = useColorScheme();
+const dashboard = useDashboard();
+const stalled = useRecovery();
+const jobs = useJobs();
+
+const counts = computed(() => ({
+  approvals: dashboard.data.value?.pending_actions ?? 0,
+  recovery: stalled.data.value?.length ?? 0,
+  activity: jobs.value.filter(isActive).length,
+}));
+
+const menu = [
+  { label: "Switch theme", icon: "lucide-sun-moon", onClick: toggleColorScheme },
+  { label: "End session", icon: "lucide-log-out", onClick: session.signOut },
+];
+</script>
+
+<template>
+  <DesktopShell>
+    <template #sidebar>
+      <Sidebar class="gap-0.5 p-2">
+        <SidebarHeader title="DealPilot" subtitle="Demo Manager" :menu-items="menu" />
+        <div class="flex flex-1 flex-col gap-0.5 overflow-y-auto">
+          <SidebarItem
+            label="Dashboard"
+            icon="lucide-layout-dashboard"
+            route="/"
+            :active="route.path === '/'"
+          />
+          <SidebarItem label="Inbox" icon="lucide-inbox" route="/inbox" />
+          <SidebarItem label="Approvals" icon="lucide-circle-check" route="/approvals">
+            <template v-if="counts.approvals" #suffix>
+              <Badge :label="counts.approvals" theme="amber" />
+            </template>
+          </SidebarItem>
+          <SidebarItem label="Recovery" icon="lucide-history" route="/recovery">
+            <template v-if="counts.recovery" #suffix>
+              <Badge :label="counts.recovery" theme="red" />
+            </template>
+          </SidebarItem>
+          <SidebarLabel>Directory</SidebarLabel>
+          <SidebarItem label="Creators" icon="lucide-users" route="/creators" />
+          <SidebarLabel>Agent</SidebarLabel>
+          <SidebarItem label="Agent activity" icon="lucide-activity" route="/activity">
+            <template v-if="counts.activity" #suffix>
+              <Badge :label="counts.activity" theme="blue" />
+            </template>
+          </SidebarItem>
+        </div>
+        <SidebarCard
+          class="mt-auto"
+          title="Simulated workspace"
+          description="Demo data only. No real messages are sent."
+        />
+        <SidebarCollapseToggle />
+      </Sidebar>
+    </template>
+    <RouterView />
+  </DesktopShell>
+</template>
