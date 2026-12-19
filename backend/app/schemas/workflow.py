@@ -2,7 +2,15 @@ from typing import Literal
 
 from pydantic import AwareDatetime, Field
 
-from app.schemas.contracts import CampaignTerms, Contract, Proposal, State, Text
+from app.schemas.contracts import (
+    CampaignTerms,
+    Contract,
+    Currency,
+    Money,
+    Proposal,
+    State,
+    Text,
+)
 
 
 class DemoSession(Contract):
@@ -34,6 +42,14 @@ class Action(Contract):
     proposal: Proposal
 
 
+class Offer(Contract):
+    version: int
+    status: Literal["proposed", "superseded", "confirmed", "rejected"]
+    amount: Money
+    currency: Currency
+    terms: CampaignTerms
+
+
 class DealView(Contract):
     id: Text
     state: State
@@ -42,6 +58,7 @@ class DealView(Contract):
     campaign_terms: CampaignTerms
     messages: list[Message]
     actions: list[Action]
+    offers: list[Offer]
     simulated: Literal[True] = True
 
 

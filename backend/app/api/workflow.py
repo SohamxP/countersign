@@ -40,6 +40,7 @@ from app.schemas.workflow import (
     DemoSession,
     InboxMessage,
     Message,
+    Offer,
     Reply,
 )
 from app.seed import seed
@@ -214,6 +215,7 @@ async def detail(deal_id: str, scope: Demo) -> DealView:
         campaign_terms=row.campaign_terms or {},
         messages=await related(messages, Message),
         actions=await related(pending_actions, Action),
+        offers=await related(offers, Offer),
     )
 
 

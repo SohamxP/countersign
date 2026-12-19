@@ -152,6 +152,10 @@ async def process(session, job, row):
             reason="Creator requested a higher gross fee.",
             draft_message="Could you increase the gross budget to USD 6500?",
         )
+    await stage(session, row, proposal)
+
+
+async def stage(session, row, proposal):
     if (
         not proposal
         or not (
@@ -172,6 +176,15 @@ async def process(session, job, row):
         )
     )
     if proposal.proposed_budget is not None:
+        await session.execute(
+            offers.update()
+            .where(
+                offers.c.workspace_id == row.workspace_id,
+                offers.c.deal_id == row.id,
+                offers.c.status == "proposed",
+            )
+            .values(status="superseded")
+        )
         await session.execute(
             offers.insert().values(
                 workspace_id=row.workspace_id,

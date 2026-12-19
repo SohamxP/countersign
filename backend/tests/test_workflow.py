@@ -112,6 +112,8 @@ def test_workflow(client):
     assert view["state"] == "AWAITING_BRAND"
     assert view["campaign_terms"]["budget"] == "6000"
     assert len(view["messages"]) == 4
+    assert [o["status"] for o in view["offers"]] == ["superseded", "proposed"]
+    assert view["offers"][-1]["amount"] == "6500.00"
 
 
 def test_isolation(client):
