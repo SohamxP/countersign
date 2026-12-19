@@ -547,3 +547,16 @@ def test_independent_deals_run_in_parallel(client, monkeypatch):
     assert arrivals == {first["deal_id"], second["deal_id"]}
     for event in (first, second):
         assert len(detail(client, event)["actions"]) == 1
+
+
+def test_hosted_session_requires_key(client, monkeypatch):
+    from pydantic import SecretStr
+
+    settings = client.app.state.settings
+    monkeypatch.setattr(settings, "render", True)
+    monkeypatch.setattr(settings, "demo_access_key", SecretStr("x" * 32))
+    assert client.post("/api/demo/sessions").status_code == 401
+    client.headers["X-Demo-Key"] = "x" * 32
+    session = client.login()
+    client.headers.pop("X-Demo-Key")
+    assert client.get("/api/dashboard", headers=session).status_code == 200

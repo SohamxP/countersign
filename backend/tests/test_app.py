@@ -45,3 +45,23 @@ def test_ui_fallback(tmp_path):
             "/%2e%2e/private",
         ):
             assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("enabled", "secret", "supplied", "expected"),
+    [
+        (False, "", "", "404"),
+        (True, "", "", "503"),
+        (True, "tiny", "tiny", "503"),
+        (True, "a" * 32, "wrong", "401"),
+    ],
+)
+def test_hosted_demo_gate(enabled, secret, supplied, expected):
+    settings = Settings(
+        database_url="", render=True, demo_mode=enabled, demo_access_key=secret
+    )
+    with TestClient(create_app(settings)) as client:
+        response = client.post("/api/demo/sessions", headers={"X-Demo-Key": supplied})
+        assert response.status_code == int(expected)
+        assert "Database" not in response.text
+        assert client.get("/api/health").status_code == 200

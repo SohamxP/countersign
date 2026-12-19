@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -70,9 +70,23 @@ def workspace_id(token):
     return "demo-" + hashlib.sha256(token.encode()).hexdigest()
 
 
-@router.post("/demo/sessions", status_code=201)
-async def start(request: Request, session: Session, response: Response) -> DemoSession:
+async def check_access(
+    request: Request,
+    key: Annotated[
+        str | None, Depends(APIKeyHeader(name="X-Demo-Key", auto_error=False))
+    ],
+):
     require_demo(request)
+    settings = request.app.state.settings
+    expected = settings.demo_access_key.get_secret_value()
+    if settings.render and len(expected.strip()) < 32:
+        raise HTTPException(503, "Hosted demo access is not configured")
+    if expected and not secrets.compare_digest((key or "").encode(), expected.encode()):
+        raise HTTPException(401, "Demo access key required")
+
+
+@router.post("/demo/sessions", status_code=201, dependencies=[Depends(check_access)])
+async def start(session: Session, response: Response) -> DemoSession:
     token = secrets.token_urlsafe(32)
     async with session.begin():
         await session.run_sync(seed, workspace_id(token))

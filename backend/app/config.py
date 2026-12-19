@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     database_url: SecretStr = SecretStr("")
     demo_mode: bool = True
+    render: bool = False
+    demo_access_key: SecretStr = SecretStr("")
     demo_worker: bool = True
     recovery_idle_hours: PositiveInt = 48
     zero_cost_mode: bool = True
