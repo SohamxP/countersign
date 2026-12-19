@@ -52,12 +52,21 @@ class Gateway:
                 result = result.model_dump(mode="python")
             return result_type.model_validate(result)
 
-    async def analyze_email(self, email):
+    async def analyze_email(self, email: IncomingEmail) -> EmailAnalysis:
         if not hasattr(self.adapter, "analyze_email"):
             raise RuntimeError("Email adapter unavailable")
-        return await self._call(self.adapter.analyze_email, EmailAnalysis, email)
+        analysis = await self._call(self.adapter.analyze_email, EmailAnalysis, email)
+        for item in analysis.evidence:
+            if item.source_event_id != email.event_id or not any(
+                item.excerpt in value
+                for value in (email.body, email.subject, email.sender)
+            ):
+                raise ValueError("Evidence must quote the source email")
+        return analysis
 
-    async def interpret_response(self, message, context):
+    async def interpret_response(
+        self, message: ConversationMessage, context: NegotiationContext
+    ) -> Interpretation:
         if not hasattr(self.adapter, "interpret_response"):
             raise RuntimeError("Interpretation adapter unavailable")
         return await self._call(

@@ -147,3 +147,23 @@ expiry and no production identity system. Keep it off public networks.
 - A follow-up enters the same approval queue. Approval and rejection both resume
   the prior waiting state. A reply invalidates an outstanding follow-up.
   Use distinct event IDs for each new message in one workspace.
+
+### Agent integration boundary
+
+The [async interface](backend/app/orchestration/adapters.py) defines
+`analyze_email`, `interpret_response`, `negotiate` and `recover_deal`.
+Email evidence uses exact excerpts from the originating event. The gateway
+validates returned schemas and applies a 15-second deadline and a six-call
+read-only tool budget per proposal. The default concurrency is two.
+
+Only manual clarification and recovery currently exercise the proposal gateway.
+They use a local scripted adapter. The [dispatch code](backend/app/orchestration/dispatch.py)
+loads conversation history and policy, closes the transaction, then invokes the
+adapter. The worker verifies the lease, deal version and current policy on return.
+Initial ingestion and reply handling still use deterministic fixture logic inside
+a transaction. Move live calls outside that transaction before integrating them.
+
+Job activity reports local processing time, successful tool names and safe outcome
+summaries. Token counts stay null. No live model, provider fallback or external
+delivery is configured. Run `python -m pytest -q backend/tests/test_adapters.py`
+for isolated contract checks.

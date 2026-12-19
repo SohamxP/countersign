@@ -77,3 +77,74 @@ def test_parallel_cap():
 
     asyncio.run(run())
     assert peak == 2
+
+
+@pytest.mark.parametrize(
+    ("source", "excerpt"),
+    [("other", "USD 6000"), ("demo", "USD 8000"), ("demo", "USD 6000")],
+)
+def test_email_provenance(source, excerpt):
+    from app.schemas.contracts import IncomingEmail
+
+    email = IncomingEmail(
+        event_id="demo",
+        sender="brand@example.test",
+        subject="Fitness",
+        body="We offer USD 6000.",
+        received_at="2026-12-19T18:00:00Z",
+    )
+
+    async def analyze_email(email):
+        return {
+            "classification": "sponsorship",
+            "campaign_terms": {"budget": "6000"},
+            "evidence": [
+                {"source_event_id": source, "field": "budget", "excerpt": excerpt}
+            ],
+            "risks": [],
+            "missing_fields": ["currency"],
+        }
+
+    gateway = Gateway(SimpleNamespace(analyze_email=analyze_email))
+    if source == "demo" and excerpt == "USD 6000":
+        assert asyncio.run(gateway.analyze_email(email)).campaign_terms.currency is None
+    else:
+        with pytest.raises(ValueError, match="Evidence"):
+            asyncio.run(gateway.analyze_email(email))
+
+
+def test_unknown_adapter_never_falls_back():
+    with pytest.raises(RuntimeError, match="unavailable"):
+        asyncio.run(Gateway(SimpleNamespace()).analyze_email(None))
+
+
+def test_interpretation_keeps_conditional_acceptance_distinct():
+    from app.schemas.contracts import ConversationMessage, NegotiationContext
+
+    message = ConversationMessage(
+        event_id="demo",
+        content="Yes if exclusivity is dropped.",
+        sender_role="creator",
+        timestamp="2026-12-19T18:00:00Z",
+    )
+    context = NegotiationContext(
+        deal_id="deal",
+        state_version=1,
+        campaign_terms={},
+        creator_profile={},
+        financial_constraints={},
+        conversation_history=[message],
+        agency_policy={},
+    )
+
+    async def interpret_response(message, context):
+        return {
+            "intent": "conditional_accept",
+            "terms": {"exclusivity_days": 0},
+            "summary": "Requests no exclusivity.",
+        }
+
+    gateway = Gateway(SimpleNamespace(interpret_response=interpret_response))
+    result = asyncio.run(gateway.interpret_response(message, context))
+    assert result.intent == "conditional_accept"
+    assert context.campaign_terms.exclusivity_days is None
