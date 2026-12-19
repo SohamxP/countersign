@@ -460,3 +460,22 @@ def test_recheck_after_adapter_returns(client):
     assert seen == [0]
     assert client.get("/api/jobs/" + receipt["job_id"]).json()["status"] == "failed"
     assert len(detail(client, event)["actions"]) == 1
+
+
+def test_negotiate_unresolved_reply(client):
+    event = approved_pitch(client)
+    path = "/api/deals/" + event["deal_id"] + "/negotiate"
+    assert client.post(path).status_code == 409
+    view = respond(client, event, "CreatorReply", body="Could we change something?")
+    assert view["state"] == "CLARIFICATION_REQUIRED"
+    assert client.post(path, headers=client.login()).status_code == 404
+    response = client.post(path)
+    assert response.status_code == 202
+    assert client.post(path).json() == response.json()
+    run(client)
+    action = detail(client, event)["actions"][-1]
+    assert action["proposal"]["action"] == "clarify"
+    assert action["proposal"]["recipient"] == "creator"
+    assert client.post(path).status_code == 409
+    assert decide(client, action).status_code == 200
+    assert detail(client, event)["state"] == "AWAITING_CREATOR"

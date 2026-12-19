@@ -463,3 +463,32 @@ async def recover(deal_id: str, scope: Demo) -> IngestAccepted:
         raise HTTPException(409, "Recovery requires a waiting deal")
     job_id = await schedule(scope.db, row, manual=True)
     return IngestAccepted(job_id=job_id, deal_id=deal_id, status="queued")
+
+
+@router.post("/deals/{deal_id}/negotiate", status_code=202)
+async def negotiate(deal_id: str, scope: Demo) -> IngestAccepted:
+    """Ask for clarification on an unresolved reply to a known campaign."""
+    row = await scope.get(deals, deal_id, lock=True)
+    if row.state != "CLARIFICATION_REQUIRED" or not row.brand_id:
+        raise HTTPException(
+            409, "Only unresolved campaign replies can be negotiated manually"
+        )
+    key = f"negotiate:{row.id}:{row.state_version}"
+    prior = await fetch(
+        scope.db, scoped(jobs, scope.workspace).where(jobs.c.idempotency_key == key)
+    )
+    if prior:
+        job_id = prior.id
+    else:
+        job_id = await scope.db.scalar(
+            jobs.insert()
+            .values(
+                workspace_id=scope.workspace,
+                deal_id=row.id,
+                task=TASK,
+                idempotency_key=key,
+                payload={"version": row.state_version, "kind": "negotiate"},
+            )
+            .returning(jobs.c.id)
+        )
+    return IngestAccepted(job_id=job_id, deal_id=deal_id, status="queued")
