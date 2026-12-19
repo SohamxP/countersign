@@ -264,3 +264,41 @@ def test_openapi_and_auth(client):
     )
     client.headers.pop("Authorization")
     assert client.get("/api/deals").status_code == 401
+
+
+def respond(client, event, name, **overrides):
+    response = client.post(
+        "/api/deals/" + event["deal_id"] + "/reply", json=fixture(name) | overrides
+    )
+    assert response.status_code == 202, response.text
+    run(client)
+    return detail(client, event)
+
+
+def approved_pitch(client):
+    event = ingest(client)
+    run(client)
+    assert decide(client, detail(client, event)["actions"][-1]).status_code == 200
+    return event
+
+
+def test_brand_authorization(client):
+    event = approved_pitch(client)
+    request = respond(client, event, "CreatorReply")
+    assert decide(client, request["actions"][-1]).status_code == 200
+    view = respond(client, event, "BrandAcceptance")
+    assert view["state"] == "PENDING_APPROVAL"
+    assert view["campaign_terms"]["budget"] == "6500"
+    assert view["actions"][-1]["proposal"]["recipient"] == "creator"
+    assert len(view["messages"]) == 5
+    assert decide(client, view["actions"][-1]).status_code == 200
+    assert detail(client, event)["state"] == "AWAITING_CREATOR"
+
+
+def test_brand_yes_without_offer(client):
+    event = ingest(client, "IncomingEmail")
+    run(client)
+    assert decide(client, detail(client, event)["actions"][-1]).status_code == 200
+    view = respond(client, event, "BrandAcceptance")
+    assert view["state"] == "CLARIFICATION_REQUIRED"
+    assert view["campaign_terms"]["budget"] == "5000"

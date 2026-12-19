@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.engines.matching import Candidate, Deal, rank_creators
 from app.engines.policy import ReviewContext, validate_proposed_action
-from app.models import creators, messages, offers, pending_actions
+from app.models import creators, deals, messages, offers, pending_actions
 from app.orchestration.store import fetch, scoped, transition
 from app.schemas.contracts import CampaignTerms, Proposal
 
@@ -19,6 +19,7 @@ def body(name):
 COMPLETE = body("CompleteEmail")
 INCOMPLETE = body("IncomingEmail")
 OBJECTION = body("CreatorReply")
+BRAND_YES = body("BrandAcceptance")
 
 
 def campaign(row):
@@ -67,6 +68,29 @@ async def review(session, row, proposal, version):
         permitted_recipients=("brand", "creator"),
     )
     return validate_proposed_action(proposal, context, expected_version=version)
+
+
+async def current_offer(session, row, recipient):
+    # Follow-ups do not replace the last approved financial proposal.
+    offer = await fetch(
+        session,
+        scoped(offers, row.workspace_id).where(
+            offers.c.deal_id == row.id, offers.c.status == "proposed"
+        ),
+    )
+    if not offer:
+        return None
+    action = await fetch(
+        session,
+        scoped(pending_actions, row.workspace_id).where(
+            pending_actions.c.deal_id == row.id,
+            pending_actions.c.deal_version == offer.version,
+            pending_actions.c.status == "approved",
+        ),
+    )
+    if not action or action.proposal["recipient"] != recipient:
+        return None
+    return offer
 
 
 async def process(session, job, row):
@@ -152,6 +176,33 @@ async def process(session, job, row):
             reason="Creator requested a higher gross fee.",
             draft_message="Could you increase the gross budget to USD 6500?",
         )
+    elif (
+        row.state == "NEGOTIATING"
+        and message.sender_role == "brand"
+        and message.content == BRAND_YES
+    ):
+        offer = await current_offer(session, row, "brand")
+        if offer and offer.amount == 6500 and offer.currency == "USD":
+            row = await fetch(
+                session,
+                deals.update()
+                .where(deals.c.workspace_id == row.workspace_id, deals.c.id == row.id)
+                .values(
+                    budget=offer.amount,
+                    campaign_terms=offer.terms,
+                    provenance={**row.provenance, "budget_event_id": message.event_id},
+                )
+                .returning(deals),
+            )
+            proposal = Proposal(
+                action="counteroffer",
+                recipient="creator",
+                requires_approval=True,
+                proposed_budget=offer.amount,
+                currency=offer.currency,
+                reason="Brand accepted the requested fee.",
+                draft_message="The brand approved USD 6500 gross. Do you accept with the other terms unchanged?",
+            )
     await stage(session, row, proposal)
 
 
