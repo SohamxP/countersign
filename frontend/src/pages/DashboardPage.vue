@@ -70,8 +70,8 @@ const waiting = computed(() => all.value.filter((deal) => NEEDS_MANAGER.includes
           <span class="size-4 text-ink-gray-7" :class="stat.icon" />
         </span>
         <span class="flex min-w-0 flex-col">
-          <span class="truncate text-sm text-ink-gray-5">{{ stat.label }}</span>
-          <span class="text-2xl font-semibold tabular-nums text-ink-gray-9">{{ stat.value ?? "–" }}</span>
+          <span class="label-mono truncate">{{ stat.label }}</span>
+          <span class="title-display text-3xl tabular-nums">{{ stat.value ?? "–" }}</span>
         </span>
       </RouterLink>
     </div>

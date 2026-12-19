@@ -1,3 +1,6 @@
+@import "@fontsource/fraunces/latin-700-italic.css";
+@import "@fontsource/dm-mono/latin-400.css";
+@import "@fontsource/dm-mono/latin-500.css";
 @import "frappe-ui/style.css";
 
 /* DesktopShell fills its parent, so the chain above it needs a height. */
@@ -10,4 +13,177 @@ body,
 /* frappe-ui themes its components, not the page behind them. */
 body {
   @apply bg-surface-base text-base text-ink-gray-8;
+}
+
+/*
+ * Colour scheme after ovotalent.com: warm ink on paper, hairlines, square
+ * corners and one red accent. Only frappe-ui's neutral tokens are replaced,
+ * so status colours (amber, green, red, blue) keep their meaning.
+ */
+:root {
+  --accent: #ff0031;
+
+  --surface-base: #f4f1ea;
+  --surface-gray-1: #eeece3;
+  --surface-gray-2: #e8e5da;
+  --surface-gray-3: #e0dcd0;
+  --surface-gray-4: #d6d1c4;
+  --surface-gray-5: #bdb8ae;
+  --surface-gray-6: #8d887f;
+  --surface-gray-7: #6e6a62;
+  --surface-gray-8: #4b4741;
+  --surface-gray-9: #2a2724;
+  --surface-gray-10: #141210;
+  --surface-sidebar: #eeece3;
+  --surface-elevation-1: #f4f1ea;
+  --surface-elevation-2: #f7f5ef;
+  --surface-elevation-3: #faf8f3;
+  --surface-alpha-base: #f4f1ea;
+  --surface-alpha-gray-1: rgb(20 18 16 / 0.031);
+  --surface-alpha-gray-2: rgb(20 18 16 / 0.043);
+  --surface-alpha-gray-3: rgb(20 18 16 / 0.071);
+  --surface-alpha-gray-4: rgb(20 18 16 / 0.114);
+  --surface-alpha-gray-5: rgb(20 18 16 / 0.22);
+  --surface-alpha-gray-6: rgb(20 18 16 / 0.4);
+  --surface-alpha-gray-7: rgb(20 18 16 / 0.514);
+  --surface-alpha-gray-8: rgb(20 18 16 / 0.678);
+  --surface-alpha-gray-9: rgb(20 18 16 / 0.78);
+  --surface-alpha-gray-10: rgb(20 18 16 / 0.91);
+  --surface-alpha-sidebar: #eeece3;
+  --surface-alpha-elevation-1: #f4f1ea;
+  --surface-alpha-elevation-2: #f7f5ef;
+  --surface-alpha-elevation-3: #faf8f3;
+
+  --ink-base: #f4f1ea;
+  --ink-gray-1: #e0dcd0;
+  --ink-gray-2: #d6d1c4;
+  --ink-gray-3: #bdb8ae;
+  --ink-gray-4: #8d887f;
+  --ink-gray-5: #6e6a62;
+  --ink-gray-6: #4b4741;
+  --ink-gray-7: #2a2724;
+  --ink-gray-8: #1b1a18;
+  --ink-gray-9: #141210;
+
+  --outline-base: #f4f1ea;
+  --outline-gray-1: #e0dcd0;
+  --outline-gray-2: #d6d1c4;
+  --outline-gray-3: #bdb8ae;
+  --outline-gray-4: #8d887f;
+  --outline-gray-5: #6e6a62;
+  --outline-gray-6: #4b4741;
+  --outline-gray-7: #2a2724;
+  --outline-gray-8: #1b1a18;
+  --outline-gray-9: #141210;
+  --outline-elevation-1: #d6d1c4;
+  --outline-elevation-2: #d6d1c4;
+  --outline-alpha-base: #f4f1ea;
+  --outline-alpha-gray-1: rgb(20 18 16 / 0.071);
+  --outline-alpha-gray-2: rgb(20 18 16 / 0.114);
+  --outline-alpha-gray-3: rgb(20 18 16 / 0.22);
+  --outline-alpha-gray-4: rgb(20 18 16 / 0.4);
+  --outline-alpha-gray-5: rgb(20 18 16 / 0.514);
+  --outline-alpha-gray-6: rgb(20 18 16 / 0.678);
+  --outline-alpha-gray-7: rgb(20 18 16 / 0.78);
+  --outline-alpha-gray-8: rgb(20 18 16 / 0.91);
+  --outline-alpha-gray-9: rgb(20 18 16 / 0.941);
+  --outline-alpha-elevation-1: rgb(20 18 16 / 0.071);
+  --outline-alpha-elevation-2: rgb(20 18 16 / 0.071);
+
+  --focus-outline-default: 2px solid rgb(20 18 16 / 0.35);
+
+  /* Square corners. Pills and avatars keep --radius-9 and --radius-full. */
+  --radius-1: 0px;
+  --radius-2: 0px;
+  --radius-3: 0px;
+  --radius-4: 0px;
+  --radius-5: 0px;
+  --radius-6: 0px;
+  --radius-7: 0px;
+  --radius-8: 0px;
+}
+
+[data-theme="dark"] {
+  --surface-base: #141210;
+  --surface-gray-1: #1b1a18;
+  --surface-gray-2: #23211e;
+  --surface-gray-3: #2a2724;
+  --surface-gray-4: #34312d;
+  --surface-gray-5: #4b4741;
+  --surface-gray-6: #6e6a62;
+  --surface-gray-7: #8d887f;
+  --surface-gray-8: #a39e95;
+  --surface-gray-9: #d6d1c4;
+  --surface-gray-10: #f4f1ea;
+  --surface-sidebar: #0b0a09;
+  --surface-elevation-1: #1b1a18;
+  --surface-elevation-2: #23211e;
+  --surface-elevation-3: #2a2724;
+  --surface-alpha-base: rgb(11 10 9 / 0.039);
+  --surface-alpha-gray-1: rgb(244 241 234 / 0.055);
+  --surface-alpha-gray-2: rgb(244 241 234 / 0.078);
+  --surface-alpha-gray-3: rgb(244 241 234 / 0.141);
+  --surface-alpha-gray-4: rgb(244 241 234 / 0.184);
+  --surface-alpha-gray-5: rgb(244 241 234 / 0.275);
+  --surface-alpha-gray-6: rgb(244 241 234 / 0.424);
+  --surface-alpha-gray-7: rgb(244 241 234 / 0.561);
+  --surface-alpha-gray-8: rgb(244 241 234 / 0.659);
+  --surface-alpha-gray-9: rgb(244 241 234 / 0.831);
+  --surface-alpha-gray-10: rgb(244 241 234 / 0.969);
+  --surface-alpha-sidebar: #0b0a09;
+  --surface-alpha-elevation-1: rgb(244 241 234 / 0.035);
+  --surface-alpha-elevation-2: rgb(244 241 234 / 0.055);
+  --surface-alpha-elevation-3: rgb(244 241 234 / 0.141);
+
+  --ink-base: #141210;
+  --ink-gray-1: #23211e;
+  --ink-gray-2: #2a2724;
+  --ink-gray-3: #34312d;
+  --ink-gray-4: #8d887f;
+  --ink-gray-5: #8d887f;
+  --ink-gray-6: #a39e95;
+  --ink-gray-7: #bdb8ae;
+  --ink-gray-8: #e0dcd0;
+  --ink-gray-9: #f4f1ea;
+
+  --outline-base: #141210;
+  --outline-gray-1: #23211e;
+  --outline-gray-2: #2a2724;
+  --outline-gray-3: #34312d;
+  --outline-gray-4: #4b4741;
+  --outline-gray-5: #6e6a62;
+  --outline-gray-6: #8d887f;
+  --outline-gray-7: #e0dcd0;
+  --outline-gray-8: #eeece3;
+  --outline-gray-9: #f4f1ea;
+  --outline-elevation-1: #23211e;
+  --outline-elevation-2: #2a2724;
+  --outline-alpha-base: rgb(11 10 9 / 0.039);
+  --outline-alpha-gray-1: rgb(244 241 234 / 0.055);
+  --outline-alpha-gray-2: rgb(244 241 234 / 0.141);
+  --outline-alpha-gray-3: rgb(244 241 234 / 0.184);
+  --outline-alpha-gray-4: rgb(244 241 234 / 0.275);
+  --outline-alpha-gray-5: rgb(244 241 234 / 0.424);
+  --outline-alpha-gray-6: rgb(244 241 234 / 0.561);
+  --outline-alpha-gray-7: rgb(244 241 234 / 0.659);
+  --outline-alpha-gray-8: rgb(244 241 234 / 0.831);
+  --outline-alpha-gray-9: rgb(244 241 234 / 0.969);
+  --outline-alpha-elevation-1: rgb(244 241 234 / 0.078);
+  --outline-alpha-elevation-2: rgb(244 241 234 / 0.141);
+
+  --focus-outline-default: 3px solid rgb(244 241 234 / 0.35);
+}
+
+@layer components {
+  /* Display line: page titles and headline figures. */
+  .title-display {
+    @apply font-display font-bold italic text-ink-gray-9;
+    letter-spacing: -0.03em;
+  }
+
+  /* Small uppercase label: section titles, column heads and meta lines. */
+  .label-mono {
+    @apply font-mono text-xs uppercase text-ink-gray-6;
+    letter-spacing: 0.12em;
+  }
 }

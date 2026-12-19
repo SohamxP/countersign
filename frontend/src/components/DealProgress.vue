@@ -3,7 +3,7 @@ import { computed } from "vue";
 import type { DealState } from "../api/types";
 import { STEPS, dealProgress } from "../lib/states";
 
-const BARS = { open: "bg-surface-gray-7", won: "bg-surface-green-7", ended: "bg-surface-red-7" };
+const BARS = { open: "bg-surface-gray-10", won: "bg-surface-green-7", ended: "bg-surface-red-7" };
 const props = defineProps<{ state: DealState; hasCreator: boolean }>();
 const progress = computed(() => dealProgress(props.state, props.hasCreator));
 </script>
@@ -13,8 +13,8 @@ const progress = computed(() => dealProgress(props.state, props.hasCreator));
     <li
       v-for="(label, index) in STEPS"
       :key="label"
-      class="flex flex-1 flex-col gap-2 text-sm"
-      :class="index === progress.step ? 'font-medium text-ink-gray-9' : 'text-ink-gray-5'"
+      class="label-mono flex flex-1 flex-col gap-2"
+      :class="index === progress.step ? 'font-medium !text-ink-gray-9' : '!text-ink-gray-5'"
       :aria-current="index === progress.step ? 'step' : undefined"
     >
       <span
