@@ -43,6 +43,7 @@ class ToolSnapshot(Contract):
 
     context: ReviewContext
     history: tuple[ConversationMessage, ...]
+    decisions: tuple[dict, ...] = ()
     alternatives: tuple[Candidate, ...] = ()
 
 

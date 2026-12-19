@@ -13,7 +13,7 @@ from app.schemas.contracts import (
 )
 
 
-RESPONSE_PROMPT_VERSION = "2"
+RESPONSE_PROMPT_VERSION = "3"
 
 
 async def interpret_response(

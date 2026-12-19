@@ -850,3 +850,86 @@ def test_live_initial_acceptance_without_explicit_brand_proof(client):
     )
     assert view["state"] == "CLARIFICATION_REQUIRED"
     assert len(view["actions"]) == 1
+
+
+@pytest.mark.parametrize("amount", ["6500", "6734.25"])
+def test_live_prefetch_repeated_pitch_repaired(client, amount):
+    """Real adapter, tools, API, PostgreSQL and worker. Only model responses are fake."""
+    from decimal import Decimal
+
+    from app.ai.adapter import DealPilotAIAdapter
+    from app.ai.config import AIConfig
+    from app.ai.providers.fake import FakeProvider
+    from app.orchestration.adapters import Gateway
+
+    pitch = {
+        "action": "pitch",
+        "recipient": "creator",
+        "proposed_budget": "6000",
+        "currency": "USD",
+        "reason": "Eligible",
+        "draft_message": "The brand offers USD 6000 gross. Are you interested?",
+        "requires_approval": True,
+    }
+    request = {
+        "intent": "object",
+        "terms": {"budget": amount, "currency": "USD"},
+        "summary": "Raise gross",
+    }
+    counter = pitch | {
+        "action": "counteroffer",
+        "recipient": "brand",
+        "proposed_budget": amount,
+        "draft_message": f"Could you approve USD {amount} gross for this scope?",
+    }
+    accept = {"intent": "accept", "terms": {}, "summary": "Unconditional approval"}
+    provider = FakeProvider(
+        structured_responses=[
+            pitch | {"draft_message": "Thank you for your offer of USD 6000."},
+            request,
+            pitch,
+            accept,
+            accept,
+        ],
+        generate_responses=[pitch, counter],
+    )
+    adapter = DealPilotAIAdapter(provider, AIConfig(ai_mode="test"))
+    adapter.analyze_email = MockMessageAdapter(client.app.state.sessions).analyze_email
+    gateway = Gateway(adapter)
+    event = adapter_ingest(client)
+    run_adapter(client, gateway)
+    initial = detail(client, event)["actions"][-1]
+    assert initial["proposal"]["draft_message"] == pitch["draft_message"]
+    assert decide(client, initial).status_code == 200
+    job = client.post(
+        "/api/deals/" + event["deal_id"] + "/reply",
+        json=fixture("CreatorReply")
+        | {"body": f"Could we raise the gross budget to USD {amount}?"},
+    ).json()
+    run_adapter(client, gateway)
+    activity = client.get("/api/jobs/" + job["job_id"]).json()["activity"][-1]
+    assert "validate_counteroffer" in activity["tools"]
+    prompt = provider.calls[3]["messages"][-1]["content"]
+    assert '"intent": "object"' in prompt and '"status": "approved"' in prompt
+    view = detail(client, event)
+    assert Decimal(view["campaign_terms"]["budget"]) == 6000
+    proposal = view["actions"][-1]
+    assert proposal["proposal"]["recipient"] == "brand"
+    assert Decimal(proposal["proposal"]["proposed_budget"]) == Decimal(amount)
+    assert decide(client, proposal).status_code == 200
+    for fixture_name, prefix, expected in [
+        ("BrandAcceptance", "We approve", "counteroffer"),
+        ("CreatorAcceptance", "I accept", "confirm"),
+    ]:
+        view = live_reply(
+            client,
+            event,
+            gateway,
+            fixture_name,
+            f"{prefix} USD {amount} gross with all other campaign terms unchanged.",
+        )
+        assert view["state"] == "PENDING_APPROVAL"
+        action = view["actions"][-1]
+        assert action["proposal"]["action"] == expected
+        assert decide(client, action).status_code == 200
+    assert detail(client, event)["state"] == "CONFIRMED"

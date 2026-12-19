@@ -145,9 +145,9 @@ async def prepare(sessions, job, gateway):
     data = await snapshot(sessions, job)
     if data is None:
         return None
-    proposal, tools = await gateway.propose(job.deal_id, data)
+    proposal, tools = await gateway.propose(job.deal_id, data, interpretation=result)
     proposal = supported_proposal(proposal, data.context.deal.terms)
-    if result.intent in {"unknown", "clarify"}:
+    if result.intent in {"unknown", "clarify", "conditional_accept"}:
         if proposal and proposal.action != "clarify":
             proposal = None
     return PreparedMessage(result, proposal, tools=tools)

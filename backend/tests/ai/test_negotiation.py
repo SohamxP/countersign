@@ -36,7 +36,7 @@ def test_tool_loop_executes_backend_tools_and_proposes_feasible_counter(
         "currency": "USD",
         "max_exclusivity_days": 30,
         "reason": "Backend feasibility tool showed required gross is USD 5625.00.",
-        "draft_message": "To meet the creator's net minimum, could we raise the gross budget to USD 5,625.00?",
+        "draft_message": "For the requested scope, could we raise the gross budget to USD 5,625.00?",
         "requires_approval": True,
     }
     provider = FakeProvider(

@@ -199,7 +199,7 @@ async def run_proposal_loop(
 
     proposal = await validate_or_repair(final_raw, Proposal, provider, messages)
     violations = evaluate_proposal_guardrails(
-        proposal, context, tool_results, recovery=recovery, check_brand_leaks=False
+        proposal, context, tool_results, recovery=recovery, check_brand_leaks=True
     )
     if violations:
         feedback_messages = list(messages) + [
@@ -219,7 +219,7 @@ async def run_proposal_loop(
             corrected_raw, Proposal, provider, feedback_messages
         )
         remaining = evaluate_proposal_guardrails(
-            proposal, context, tool_results, recovery=recovery, check_brand_leaks=False
+            proposal, context, tool_results, recovery=recovery, check_brand_leaks=True
         )
         if remaining:
             raise AIGuardrailViolation("; ".join(remaining))
@@ -321,6 +321,10 @@ async def _verify_proposal(
         allowed_actions=facts.allowed_actions,
         requires_human_intervention=facts.requires_human_intervention,
     )
+    if (proposal.action, proposal.recipient) not in facts.allowed_pairs:
+        violations.append("Wrong action/recipient for this turn")
+    if proposal.action=="counteroffer" and calls_used >= min(max_tool_calls,GATEWAY_MAX_TOOL_CALLS):
+        violations.append("No remaining validation budget")
     if (
         not violations
         and proposal.action == "counteroffer"
@@ -334,14 +338,14 @@ async def _verify_proposal(
             )
             calls_used += 1
             tool_results["validate_counteroffer"] = val_res
-            if val_res.get("ready_for_review") is False:
+            if val_res.get("ready_for_review") is not True:
                 blockers = val_res.get("blockers") or ["not_ready_for_review"]
                 violations.append(
                     "validate_counteroffer blockers: " + ", ".join(map(str, blockers))
                 )
-        except Exception as exc:
+        except Exception:
             calls_used += 1
-            violations.append(f"validate_counteroffer failed: {exc}")
+            violations.append("validate_counteroffer failed")
 
     return violations, calls_used, tool_results
 
@@ -363,8 +367,8 @@ async def run_prefetch_proposal(
         proposal = await _single_structured_proposal(
             provider, messages, prompt_version=prompt_version
         )
-    except AIOutputInvalid as exc:
-        return safe_fallback_proposal(facts, recovery=recovery, reason_detail=str(exc))
+    except AIOutputInvalid:
+        return safe_fallback_proposal(facts, recovery=recovery, reason_detail="invalid output")
 
     violations, calls_used, _ = await _verify_proposal(
         proposal,
@@ -408,8 +412,8 @@ async def run_prefetch_proposal(
         proposal2 = await validate_or_repair(
             corrected_raw, Proposal, provider, feedback_messages
         )
-    except AIOutputInvalid as exc:
-        return safe_fallback_proposal(facts, recovery=recovery, reason_detail=str(exc))
+    except AIOutputInvalid:
+        return safe_fallback_proposal(facts, recovery=recovery, reason_detail="invalid output")
 
     remaining, _, _ = await _verify_proposal(
         proposal2,
@@ -422,7 +426,7 @@ async def run_prefetch_proposal(
     )
     if remaining:
         return safe_fallback_proposal(
-            facts, recovery=recovery, reason_detail="; ".join(remaining)
+            facts, recovery=recovery, reason_detail="proposal rejected by guardrails"
         )
     return proposal2
 

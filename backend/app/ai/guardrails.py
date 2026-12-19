@@ -8,6 +8,7 @@ from typing import Any
 
 from app.ai.errors import AIGuardrailViolation
 from app.engines.policy import RECIPIENTS
+from app.orchestration.turn import Turn, request_amount
 from app.schemas.contracts import NegotiationContext, Proposal
 
 _PLACEHOLDER_PATTERNS = (
@@ -124,7 +125,7 @@ def check_brand_confidentiality_leaks(
     if rate is not None and rate > 0:
         pct = rate * Decimal("100")
         pct_str = str(int(pct)) if pct == pct.to_integral_value() else str(pct.normalize())
-        if re.search(rf"(?<!\d){re.escape(pct_str)}\s*(?:%|percent)\b", draft, re.IGNORECASE):
+        if re.search(rf"(?<!\d){re.escape(pct_str)}\s*(?:%|percent\b)", draft, re.IGNORECASE):
             leaks.append(
                 f"brand-facing draft discloses internal agency commission rate ({pct_str}%)"
             )
@@ -302,7 +303,48 @@ def evaluate_proposal_guardrails(
     if check_brand_leaks:
         violations.extend(check_brand_confidentiality_leaks(proposal, context, results))
 
-    if _UNFOUNDED_ACCEPTANCE_RE.search(draft) and not _has_history_acceptance(context):
+    if isinstance(context, Turn) and not recovery:
+        if context.stage == "CREATOR_MATCHED" and proposal.action == "pitch":
+            if re.search(
+                r"\b(?:thanks?|thank you)\b.{0,48}\b(?:offer|propos\w*|reaching out)|\byour (?:offer|proposal)",
+                draft,
+                re.I,
+            ):
+                violations.append(
+                    "Brand originated the offer. Introduce it to the creator."
+                )
+            if proposal.proposed_budget != context.campaign_terms.budget:
+                violations.append("Pitch must match authorized budget")
+        if context.interpretation:
+            requested = request_amount(context)
+            if proposal.action == "counteroffer" and (
+                requested is None
+                or proposal.recipient != "brand"
+                or proposal.proposed_budget != requested
+            ):
+                violations.append(
+                    "Counteroffer must match a grounded request to the brand"
+                )
+            if proposal.action == "pitch":
+                violations.append("Do not repeat a pitch after a reply")
+        if context.interpretation or context.stage == "CREATOR_MATCHED":
+            if is_offer_action and (
+                proposal.proposed_budget is None
+                or proposal.currency != context.campaign_terms.currency
+                or not _amount_in_text(proposal.proposed_budget, draft)
+                or proposal.max_exclusivity_days
+                not in (None, context.campaign_terms.exclusivity_days)
+            ):
+                violations.append(
+                    "Use exact gross amount, currency and unchanged terms"
+                )
+            if re.search(
+                r"\b(?:agreed|accepted|confirmed|finalized|approved|booked)\b",
+                draft,
+                re.I,
+            ):
+                violations.append("Do not claim agreement in an offer or clarification")
+    if _UNFOUNDED_ACCEPTANCE_RE.search(draft):
         violations.append(
             "draft claims confirmation or acceptance not supported by conversation history"
         )

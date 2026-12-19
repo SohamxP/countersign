@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-import threading
+from app.orchestration.turn import Turn, request_amount
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -239,6 +239,16 @@ def derive_negotiation_policy(
         actions = tuple(dict.fromkeys(a for a, _ in pairs))
         return actions, tuple(pairs), rec_budget, None
 
+    if isinstance(context,Turn) and context.interpretation:
+        amount=request_amount(context)
+        if (amount is not None and (gross_limit is None or amount<=gross_limit)
+                and (req_gross is None or amount>=req_gross)):
+            return ("counteroffer",), (("counteroffer","brand"),), f"{amount:.2f}", None
+        sender=context.conversation_history[-1].sender_role
+        return ("clarify",), (("clarify",sender),), None,None
+    if isinstance(context,Turn) and context.stage=="CREATOR_MATCHED":
+        return ("pitch",), (("pitch","creator"),), None,None
+
     # 7. Everything passes & feasible
     if terms.budget is not None:
         rec_budget = f"{terms.budget:.2f}"
@@ -315,13 +325,11 @@ async def _invoke_concurrent(
     *,
     max_calls: int,
 ) -> tuple[dict[str, Any], int]:
-    """Run independent synchronous backend tool calls concurrently with a lock."""
-    lock = threading.Lock()
+    """Run independent synchronous backend tool calls concurrently against an immutable snapshot."""
     limited = calls[:max_calls]
 
     def _call_one(name: str, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-        with lock:
-            return name, tools(name, args)
+        return name, tools(name, args)
 
     results_list = await asyncio.gather(
         *(asyncio.to_thread(_call_one, name, args) for name, args in limited)

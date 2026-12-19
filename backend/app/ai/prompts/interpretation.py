@@ -24,7 +24,7 @@ Classify the incoming message relative to the deal context into the exact Interp
    - "unknown": ambiguous, off-topic, incomplete, or uncertain. When unsure, prefer "unknown" over overclaiming.
 2. terms: CampaignTerms object containing ONLY new or explicitly referenced proposed terms from this message (leave unmentioned fields as null).
    - Use conversation context only to resolve pronouns/references like "that amount" or "the same deliverables".
-   - Express money amounts as decimal strings (e.g. "6500.00"). Do not guess currency if absent.
+   - Express money amounts as decimal strings (two decimal places). Do not guess currency if absent.
    - Leave ambiguous deadlines as null.
 3. summary: concise 1-sentence factual summary of the reply.
 
@@ -35,6 +35,7 @@ def build_interpretation_messages(
     message: ConversationMessage, context: NegotiationContext
 ) -> list[dict[str, Any]]:
     ctx_summary = {
+        **(context.prompt() if hasattr(context,"prompt") else {}),
         "deal_id": context.deal_id,
         "state_version": context.state_version,
         "current_campaign_terms": context.campaign_terms.model_dump(mode="json"),
