@@ -3,14 +3,32 @@ import { Button, ErrorMessage, Textarea } from "frappe-ui";
 import { computed, ref } from "vue";
 import { describeError } from "../api/client";
 import { useReply } from "../api/queries";
-import type { Party } from "../api/types";
-import { REPLY_SCENARIOS, buildReply } from "../lib/scenarios";
+import type { DealView, Party } from "../api/types";
+import { useAiMode } from "../jobs/useAiMode";
+import { suggestReplies } from "../lib/replies";
+import { buildReply } from "../lib/scenarios";
+
+const SIMULATED = "The reply is simulated. No real message is sent.";
+const HINTS = {
+  scripted: "Scripted mode understands only the suggested replies. Other wording needs clarification.",
+  live: "The live AI reads any wording. The suggestions are examples.",
+  unknown: "Pick a suggestion or write your own reply.",
+};
 
 /** Stands in for the mailbox: posts the other party's reply to the deal. */
-const props = defineProps<{ dealId: string; role: Party }>();
+const props = defineProps<{ deal: DealView; role: Party }>();
 const body = ref("");
-const reply = useReply(() => props.dealId);
-const scenarios = computed(() => REPLY_SCENARIOS.filter((item) => item.role === props.role));
+const mode = useAiMode();
+const reply = useReply(() => props.deal.id);
+const suggestions = computed(() => {
+  const all = suggestReplies(props.deal, props.role);
+  return mode.value === "scripted" ? all.filter((suggestion) => suggestion.scripted) : all;
+});
+const hint = computed(() =>
+  mode.value === "scripted" && !suggestions.value.length
+    ? "Scripted mode has no reply for this point of the deal. Any wording needs clarification."
+    : HINTS[mode.value],
+);
 
 function send() {
   reply.mutate(buildReply(props.role, body.value), { onSuccess: () => (body.value = "") });
@@ -23,11 +41,11 @@ function send() {
       <h3 class="text-base font-medium text-ink-gray-9">Simulate the {{ role }}'s reply</h3>
       <div class="flex flex-wrap gap-1.5">
         <Button
-          v-for="scenario in scenarios"
-          :key="scenario.key"
-          :label="scenario.title"
+          v-for="suggestion in suggestions"
+          :key="suggestion.key"
+          :label="suggestion.title"
           variant="outline"
-          @click="body = scenario.body"
+          @click="body = suggestion.body"
         />
       </div>
     </div>
@@ -35,12 +53,10 @@ function send() {
       v-model="body"
       :rows="3"
       :aria-label="`Reply from the ${role}`"
-      placeholder="Pick a scripted reply above, or write one."
+      :placeholder="suggestions.length ? 'Pick a suggested reply above, or write one.' : 'Write the reply.'"
     />
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <p class="text-sm text-ink-gray-5">
-        Scripted mode understands the replies above. Other wording needs clarification.
-      </p>
+      <p class="text-sm text-ink-gray-5">{{ hint }} {{ SIMULATED }}</p>
       <Button
         type="submit"
         variant="solid"

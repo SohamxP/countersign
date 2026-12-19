@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Avatar, ErrorMessage } from "frappe-ui";
-import { computed } from "vue";
+import { Avatar, Button, ErrorMessage, Textarea, TextInput } from "frappe-ui";
+import { computed, reactive } from "vue";
 import { useRouter } from "vue-router";
 import { describeError } from "../api/client";
 import { useDealViews, useInbox, useIngest } from "../api/queries";
@@ -9,6 +9,7 @@ import PageBody from "../components/PageBody.vue";
 import QueryState from "../components/QueryState.vue";
 import SectionCard from "../components/SectionCard.vue";
 import StateBadge from "../components/StateBadge.vue";
+import { useAiMode } from "../jobs/useAiMode";
 import { ago, termsSummary, words } from "../lib/format";
 import { EMAIL_SCENARIOS, buildEmail, type EmailScenario } from "../lib/scenarios";
 
@@ -18,9 +19,19 @@ const ingest = useIngest();
 const messages = computed(() => inbox.data.value ?? []);
 const deals = useDealViews(() => [...new Set(messages.value.map((message) => message.deal_id))]);
 
+const mode = useAiMode();
+const draft = reactive({ sender: "", subject: "", body: "" });
+const complete = computed(() => Boolean(draft.sender.trim() && draft.subject.trim() && draft.body.trim()));
+
+const HINTS = {
+  scripted: "Scripted mode understands only the two samples. Other emails need clarification.",
+  live: "The live AI reads any email. The samples are examples.",
+  unknown: "Use a sample, or write your own email below.",
+};
+
 /** Stands in for a mailbox connection during the demo. */
-function simulate(scenario: EmailScenario) {
-  ingest.mutate(buildEmail(scenario), {
+function simulate(email: Pick<EmailScenario, "sender" | "subject" | "body">) {
+  ingest.mutate(buildEmail(email), {
     onSuccess: (receipt) => router.push(`/deals/${receipt.deal_id}`),
   });
 }
@@ -43,6 +54,23 @@ function simulate(scenario: EmailScenario) {
           <span class="text-sm text-ink-gray-5">{{ scenario.outcome }}</span>
         </button>
       </div>
+      <form class="flex flex-col gap-3 border-t border-outline-gray-2 pt-4" @submit.prevent="simulate(draft)">
+        <div class="grid gap-3 md:grid-cols-2">
+          <TextInput v-model="draft.sender" label="From" type="email" placeholder="brand@example.test" />
+          <TextInput v-model="draft.subject" label="Subject" placeholder="Campaign name" />
+        </div>
+        <Textarea v-model="draft.body" label="Email" :rows="3" placeholder="Write the brand's brief." />
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm text-ink-gray-5">{{ HINTS[mode] }} No real email is read or sent.</p>
+          <Button
+            type="submit"
+            variant="solid"
+            label="Send to inbox"
+            :loading="ingest.isPending.value"
+            :disabled="!complete"
+          />
+        </div>
+      </form>
       <ErrorMessage :message="describeError(ingest.error.value)" />
     </SectionCard>
 
