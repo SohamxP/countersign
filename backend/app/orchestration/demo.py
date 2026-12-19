@@ -128,6 +128,25 @@ async def agreement_proposal(session, row, proof, offer):
 
 
 async def process(session, job, row):
+    if job.payload.get("kind") == "recover":
+        if (
+            not row.stalled_at
+            or not row.recovery
+            or row.recovery["resume"] != row.state
+        ):
+            return
+        await stage(
+            session,
+            row,
+            Proposal(
+                action="follow_up",
+                recipient="brand" if row.state == "AWAITING_BRAND" else "creator",
+                reason="Waiting for a response in this simulated conversation.",
+                draft_message="Do you have any questions about the campaign terms?",
+                requires_approval=True,
+            ),
+        )
+        return
     message = await fetch(
         session,
         scoped(messages, row.workspace_id).where(

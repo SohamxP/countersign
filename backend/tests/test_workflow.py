@@ -371,3 +371,43 @@ def test_direct_acceptance(client):
     action = respond(client, event, "InitialAcceptance")["actions"][-1]
     assert decide(client, action).status_code == 200
     assert detail(client, event)["state"] == "CONFIRMED"
+
+
+@pytest.mark.parametrize("choice", ["approve", "reject"])
+def test_recover_once_and_resume(client, choice):
+    event = approved_pitch(client)
+    path = "/api/deals/" + event["deal_id"] + "/recover"
+    receipt = client.post(path)
+    assert receipt.status_code == 202
+    assert client.post(path).json() == receipt.json()
+    assert client.get("/api/recovery").json()[0]["id"] == event["deal_id"]
+    assert client.get("/api/recovery", headers=client.login()).json() == []
+    run(client)
+    action = detail(client, event)["actions"][-1]
+    assert action["proposal"]["action"] == "follow_up"
+    assert client.post(path).status_code == 409
+    assert decide(client, action, choice).status_code == 200
+    view = detail(client, event)
+    assert view["state"] == "AWAITING_CREATOR"
+    assert len(view["messages"]) == (3 if choice == "approve" else 2)
+    assert not client.get("/api/recovery").json()
+
+
+@pytest.mark.parametrize("pending", [False, True])
+def test_reply_cancels_recovery(client, pending):
+    event = approved_pitch(client)
+    path = "/api/deals/" + event["deal_id"]
+    receipt = client.post(path + "/recover").json()
+    if pending:
+        run(client)
+    assert client.post(path + "/reply", json=fixture("CreatorReply")).status_code == 202
+    if not pending:
+        run(client)
+        assert client.get("/api/jobs/" + receipt["job_id"]).json()["status"] == "failed"
+    run(client)
+    view = detail(client, event)
+    assert view["stalled_at"] is None
+    assert view["actions"][-1]["proposal"]["action"] == "counteroffer"
+    if pending:
+        assert view["actions"][-2]["status"] == "stale"
+        assert decide(client, view["actions"][-2]).status_code == 409

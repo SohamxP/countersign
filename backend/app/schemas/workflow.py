@@ -66,6 +66,7 @@ class DealView(Contract):
     state: State
     state_version: int
     creator_id: Text | None
+    stalled_at: AwareDatetime | None
     campaign_terms: CampaignTerms
     messages: list[Message]
     actions: list[Action]
@@ -87,6 +88,7 @@ class DealSummary(Contract):
     state: State
     state_version: int
     creator_id: Text | None
+    stalled_at: AwareDatetime | None
     last_activity: AwareDatetime
 
 

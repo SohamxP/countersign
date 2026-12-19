@@ -28,6 +28,7 @@ from app.orchestration.demo import (
     current_offer,
     review,
 )
+from app.orchestration.recovery import WAITING, schedule
 from app.orchestration.store import fetch, scoped, transition
 from app.schemas.contracts import (
     CampaignTerms,
@@ -141,9 +142,26 @@ async def enqueue(scope, event, deal_id=None):
         row = await fetch(db, deals.insert().values(workspace_id=ws).returning(deals))
     else:
         row = await scope.get(deals, deal_id, lock=True)
-        if row.state != f"AWAITING_{sender.upper()}":
+        expected = f"AWAITING_{sender.upper()}"
+        if (
+            row.state == "PENDING_APPROVAL"
+            and row.recovery
+            and row.recovery["resume"] == expected
+        ):
+            await db.execute(
+                pending_actions.update()
+                .where(
+                    pending_actions.c.workspace_id == ws,
+                    pending_actions.c.deal_id == row.id,
+                    pending_actions.c.status == "pending",
+                    pending_actions.c.action == "follow_up",
+                )
+                .values(status="stale")
+            )
+            row = await transition(db, row, expected)
+        if row.state != expected:
             raise HTTPException(409, "Unexpected sender or deal state")
-        row = await transition(db, row, "NEGOTIATING")
+        row = await transition(db, row, "NEGOTIATING", stalled_at=None, recovery=None)
     message_id = await db.scalar(
         messages.insert()
         .values(
@@ -220,6 +238,7 @@ async def detail(deal_id: str, scope: Demo) -> DealView:
         state=row.state,
         state_version=row.state_version,
         creator_id=row.creator_id,
+        stalled_at=row.stalled_at,
         campaign_terms=row.campaign_terms or {},
         messages=await related(messages, Message),
         actions=await related(pending_actions, Action),
@@ -229,8 +248,10 @@ async def detail(deal_id: str, scope: Demo) -> DealView:
 
 async def decide(scope, action_id, decision):
     db, ws = scope.db, scope.workspace
+    # Lock the deal before the action, matching the concurrent reply path.
+    ref = await scope.get(pending_actions, action_id)
+    row = await scope.get(deals, ref.deal_id, lock=True)
     action = await scope.get(pending_actions, action_id, lock=True)
-    row = await scope.get(deals, action.deal_id, lock=True)
     if (
         action.status != "pending"
         or row.state != "PENDING_APPROVAL"
@@ -274,7 +295,9 @@ async def decide(scope, action_id, decision):
             )
             .values(status="rejected")
         )
-    await transition(db, row, target)
+    if action.action == "follow_up":
+        target = row.recovery["resume"]
+    await transition(db, row, target, stalled_at=None, recovery=None)
     updated = await fetch(
         db,
         pending_actions.update()
@@ -418,3 +441,25 @@ async def confirm(scope, row, action, decision):
         .returning(pending_actions),
     )
     return project(Action, updated)
+
+
+@router.get("/recovery")
+async def recovery(scope: Demo) -> list[DealSummary]:
+    query = (
+        scoped(deals, scope.workspace)
+        .where(deals.c.stalled_at.is_not(None))
+        .order_by(deals.c.stalled_at)
+    )
+    return [
+        project(DealSummary, row) for row in (await scope.db.execute(query)).mappings()
+    ]
+
+
+@router.post("/deals/{deal_id}/recover", status_code=202)
+async def recover(deal_id: str, scope: Demo) -> IngestAccepted:
+    """Simulate inactivity now, without changing the system clock."""
+    row = await scope.get(deals, deal_id, lock=True)
+    if row.state not in WAITING:
+        raise HTTPException(409, "Recovery requires a waiting deal")
+    job_id = await schedule(scope.db, row, manual=True)
+    return IngestAccepted(job_id=job_id, deal_id=deal_id, status="queued")
