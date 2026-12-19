@@ -75,8 +75,12 @@ def request_amount(turn):
         for code in re.findall(r"\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b", text.upper())
     ):
         return None
-    if current.currency.lower() not in text.lower() and not (
-        terms.currency is None or (current.currency == "USD" and "$" in text)
+    symbols = {"€": "EUR", "£": "GBP", "₹": "INR", "$": "USD"}
+    if any(mark in text and current.currency != code for mark, code in symbols.items()):
+        return None
+    if not (
+        current.currency in text.upper().split()
+        or any(mark in text for mark in symbols)
     ):
         return None
     if (

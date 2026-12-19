@@ -933,3 +933,35 @@ def test_live_prefetch_repeated_pitch_repaired(client, amount):
         assert action["proposal"]["action"] == expected
         assert decide(client, action).status_code == 200
     assert detail(client, event)["state"] == "CONFIRMED"
+
+
+def test_openrouter_rate_limit_stops_one_job_without_replay(client):
+    from types import SimpleNamespace
+
+    from app.ai.adapter import DealPilotAIAdapter
+    from app.ai.config import AIConfig
+    from app.ai.providers.openrouter import OpenRouterProvider
+    from app.orchestration.adapters import Gateway
+
+    class Limited(Exception):
+        status_code = 429
+
+    async def unavailable(**kwargs):
+        raise Limited("private provider payload")
+
+    config = AIConfig(ai_mode="test")
+    provider = OpenRouterProvider(
+        config,
+        client=SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=unavailable))
+        ),
+    )
+    gateway = Gateway(DealPilotAIAdapter(provider, config))
+    event = adapter_ingest(client)
+    run_adapter(client, gateway)
+    result = client.get("/api/jobs/" + event["job_id"]).json()
+    assert result["status"] == "failed"
+    assert "rate_limited" in result["activity"][0]["summary"]
+    assert "private" not in str(result)
+    assert provider.quota.used_today() == 1
+    assert not detail(client, event)["actions"]

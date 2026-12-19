@@ -61,11 +61,6 @@ _AVAILABILITY_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 
-_HISTORY_ACCEPTANCE_RE = re.compile(
-    r"\b(i accept|we accept|we approve|agreed)\b", re.IGNORECASE
-)
-
-
 def _to_decimal(raw: Any) -> Decimal | None:
     if raw is None or isinstance(raw, bool):
         return None
@@ -75,13 +70,6 @@ def _to_decimal(raw: Any) -> Decimal | None:
         return Decimal(str(raw))
     except Exception:
         return None
-
-
-def _has_history_acceptance(context: NegotiationContext) -> bool:
-    return any(
-        _HISTORY_ACCEPTANCE_RE.search(msg.content)
-        for msg in context.conversation_history
-    )
 
 
 def _amount_in_text(amount: Decimal, text: str) -> bool:
@@ -102,14 +90,19 @@ def _amount_in_text(amount: Decimal, text: str) -> bool:
 def _consistent_money(draft, currency, amount):
     """Reject conflicting currency or amount quotes in a live offer."""
     amounts = re.findall(
-        r"(?:\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b|[$€£₹])\s*([\d,]+(?:\.\d+)?)",
+        r"(?:\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b|[$€£₹])\s*(\d[\d,]*(?:\.\d+)?)",
         draft,
         re.I,
     )
     codes = re.findall(r"\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b", draft.upper())
     symbols = {"€": "EUR", "£": "GBP", "₹": "INR"}
     return (
-        all(code == currency for code in codes)
+        (
+            currency in draft.upper()
+            or ("$" in draft and currency == "USD")
+            or any(mark in draft and currency == code for mark, code in symbols.items())
+        )
+        and all(code == currency for code in codes)
         and all(mark not in draft or currency == code for mark, code in symbols.items())
         and all(Decimal(value.replace(",", "")) == amount for value in amounts)
     )
