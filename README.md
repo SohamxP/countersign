@@ -167,3 +167,55 @@ Job activity reports local processing time, successful tool names and safe outco
 summaries. Token counts stay null. No live model, provider fallback or external
 delivery is configured. Run `python -m pytest -q backend/tests/test_adapters.py`
 for isolated contract checks.
+
+## Docker and hosted setup
+
+From the repo root, run `scripts/docker-smoke.sh` with Docker running. It builds
+`dealpilot:local`, starts disposable PostgreSQL on an internal network, migrates
+it, runs the synthetic walkthrough, then checks the confirmed deal after a new
+API container starts on port 10000. It publishes no ports and cleans up its
+containers and network. To try liveness alone after the build, run
+`docker run --rm -p 127.0.0.1:8000:8000 dealpilot:local`.
+
+The image runs as a non-root user. If `frontend/package.json` exists, the Node
+stage expects an npm lockfile and `npm run build` producing `dist/index.html`.
+Otherwise the image serves only FastAPI. No server credentials belong in Vite
+variables, build arguments or the image.
+
+### Supabase
+
+1. Use a dedicated Free project. From Connect, select the direct PostgreSQL
+   connection when reachable, or the shared **Session pooler** on port 5432
+   for IPv4. See [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres).
+   Avoid the transaction pooler for this setup.
+2. For migrations, put the URI in the ignored root `.env` as `DATABASE_URL`.
+   Percent-encode special characters in credentials and configure TLS using
+   the project certificate. Check for shell overrides before running Alembic.
+   Keep credentials out of chat, Git and screenshots.
+3. With the virtual environment active and the target verified, run
+   `alembic upgrade head` and `alembic check`. These operate on the selected
+   database. Never point `TEST_DATABASE_URL` at this project. Leave the
+   `dealpilot` schema outside the Data API's exposed schemas.
+4. Use a separate restricted login for the web service, with schema usage
+   and SELECT, INSERT and UPDATE on the app tables. The runtime does not
+   run migrations. Neither an inference key nor a service-role key is needed.
+
+### Render
+
+The [Blueprint](render.yaml) describes a single free Docker web service with
+automatic deploys switched off. Select a branch containing the deployment files
+and verify the Free instance and workspace billing settings before applying.
+No Render database or paid worker is required. Check the
+[Blueprint reference](https://render.com/docs/blueprint-spec) and
+[free service limits](https://render.com/docs/free) before deployment.
+
+- The initial deployment is health-only. Check `/api/health`. A 503 from
+  `/api/ready` is expected until the migrated Postgres connection is configured.
+- Set the runtime `DATABASE_URL` only in Render's server environment. Check
+  `/api/ready` before enabling a demo. Use it as the service health check once
+  database connectivity is required.
+- For a private synthetic demo, set a random `DEMO_ACCESS_KEY` of at least 32
+  characters and `DEMO_MODE=true`. Render sets [RENDER=true](https://render.com/docs/environment-variables).
+  Supply the key in the `X-Demo-Key` header only to create a session, then use
+  its bearer token. Never embed the key in a frontend bundle. The invitation
+  gate does not expire existing sessions or replace production authentication.

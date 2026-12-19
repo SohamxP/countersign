@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: dealpilot
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEMO_MODE
+        value: "false"
+      - key: ZERO_COST_MODE
+        value: "true"
