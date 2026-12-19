@@ -9,7 +9,7 @@ const props = defineProps<{ terms: CampaignTerms }>();
 const rows = computed(() => [
   ["Gross budget", money(props.terms.budget, props.terms.currency)],
   ["Deliverables", props.terms.deliverables?.join(", ") ?? MISSING],
-  ["Deadline", props.terms.deadline ? date(props.terms.deadline) : MISSING],
+  ["Deadline", props.terms.deadline ? `${date(props.terms.deadline)} UTC` : MISSING],
   ["Payment", props.terms.payment_terms ?? MISSING],
   ["Usage rights", props.terms.usage_rights ?? MISSING],
   ["Exclusivity", exclusivity(props.terms.exclusivity_days)],
