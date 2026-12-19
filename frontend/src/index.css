@@ -10,6 +10,12 @@ body,
   height: 100%;
 }
 
+/* Inherited, so every scroll area follows the theme. */
+html {
+  scrollbar-color: var(--surface-gray-5) transparent;
+  scrollbar-width: thin;
+}
+
 /* frappe-ui themes its components, not the page behind them. */
 body {
   @apply bg-surface-base text-base text-ink-gray-8;

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Select } from "frappe-ui";
-import { List, ListCell, ListHeader, ListHeaderCell, ListRow } from "frappe-ui/list";
+import { ListCell, ListHeader, ListHeaderCell, ListRow } from "frappe-ui/list";
 import { computed, ref } from "vue";
 import { useCreators, useDeals, useMatches } from "../api/queries";
 import type { Candidate } from "../api/types";
+import DataTable from "../components/DataTable.vue";
 import EmptyState from "../components/EmptyState.vue";
 import MatchList from "../components/MatchList.vue";
 import PageBody from "../components/PageBody.vue";
@@ -31,6 +32,10 @@ const options = computed(() =>
   })),
 );
 
+function rosterSize(count: number) {
+  return count === 1 ? "1 creator" : `${count} creators`;
+}
+
 function availability(creator: Candidate) {
   if (creator.available === false) return "Unavailable";
   if (creator.available_from) return `From ${date(creator.available_from)}`;
@@ -45,11 +50,11 @@ function exclusivity(days: number | null) {
 
 <template>
   <PageBody :crumbs="[{ label: 'Creators' }]">
-    <SectionCard title="Roster" :note="creators.data.value ? `${creators.data.value.length} creators` : null" flush>
+    <SectionCard title="Roster" :note="creators.data.value ? rosterSize(creators.data.value.length) : null" flush>
       <QueryState :query="{ data: creators.data.value, error: creators.error.value, isPending: creators.isPending.value }">
         <EmptyState v-if="!creators.data.value?.length" title="No creators in this workspace" />
-        <List v-else class="px-1.5 pb-1.5" :columns="COLUMNS">
-          <ListHeader class="px-2.5">
+        <DataTable v-else :columns="COLUMNS" min-width="60rem" :row-height="48">
+          <ListHeader>
             <ListHeaderCell>Creator</ListHeaderCell>
             <ListHeaderCell>Niche</ListHeaderCell>
             <ListHeaderCell>Platforms</ListHeaderCell>
@@ -67,7 +72,7 @@ function exclusivity(days: number | null) {
             <ListCell>{{ availability(creator) }}</ListCell>
             <ListCell>{{ exclusivity(creator.max_exclusivity_days) }}</ListCell>
           </ListRow>
-        </List>
+        </DataTable>
       </QueryState>
     </SectionCard>
 
