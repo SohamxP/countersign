@@ -479,3 +479,22 @@ def test_negotiate_unresolved_reply(client):
     assert client.post(path).status_code == 409
     assert decide(client, action).status_code == 200
     assert detail(client, event)["state"] == "AWAITING_CREATOR"
+
+
+def test_job_activity_is_scoped_and_synthetic(client):
+    event = approved_pitch(client)
+    receipt = client.post("/api/deals/" + event["deal_id"] + "/recover").json()
+    run(client)
+
+    def activity(item):
+        return client.get("/api/jobs/" + item["job_id"]).json()["activity"]
+
+    (original,) = activity(event)
+    (follow,) = activity(receipt)
+    assert original["tools"] == []
+    assert follow["tools"] == ["get_waiting_party"]
+    assert follow["provider"] == "local-demo"
+    assert follow["model"] == "scripted"
+    assert follow["input_tokens"] is None
+    assert follow["latency_ms"] >= 0
+    assert fixture("CompleteEmail")["body"] not in json.dumps(original)

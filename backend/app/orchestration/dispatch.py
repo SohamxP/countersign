@@ -63,7 +63,7 @@ async def dispatch(sessions, job, gateway):
     if not data:
         return None
     recovering = job.payload["kind"] == "recover"
-    proposal, _tools = await gateway.propose(job.deal_id, data, recovery=recovering)
+    proposal, tools = await gateway.propose(job.deal_id, data, recovery=recovering)
     expected = (
         data.context.state.removeprefix("AWAITING_").lower()
         if recovering
@@ -74,4 +74,4 @@ async def dispatch(sessions, job, gateway):
         or proposal.recipient != expected
     ):
         raise ValueError("Unexpected proposal for demo step")
-    return proposal
+    return proposal, tools

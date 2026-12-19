@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.engines.matching import Candidate, Match, rank_creators
 from app.models import (
+    agent_runs,
     creators,
     deals,
     jobs,
@@ -31,6 +32,7 @@ from app.orchestration.demo import (
 from app.orchestration.recovery import WAITING, schedule
 from app.orchestration.store import fetch, scoped, transition
 from app.schemas.contracts import (
+    Activity,
     CampaignTerms,
     IncomingEmail,
     IngestAccepted,
@@ -204,7 +206,20 @@ async def reply(deal_id: str, event: Reply, scope: Demo) -> IngestAccepted:
 @router.get("/jobs/{job_id}")
 async def poll(job_id: str, scope: Demo) -> JobStatus:
     job = await scope.get(jobs, job_id)
-    return JobStatus(job_id=job.id, deal_id=job.deal_id, status=job.status)
+    query = (
+        scoped(agent_runs, scope.workspace)
+        .where(
+            agent_runs.c.deal_id == job.deal_id,
+            agent_runs.c.id.in_((job.payload or {}).get("runs", [])),
+        )
+        .order_by(agent_runs.c.created_at)
+    )
+    activity = tuple(
+        project(Activity, row) for row in (await scope.db.execute(query)).mappings()
+    )
+    return JobStatus(
+        job_id=job.id, deal_id=job.deal_id, status=job.status, activity=activity
+    )
 
 
 @router.get("/deals/{deal_id}/matches")

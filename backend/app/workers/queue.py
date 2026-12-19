@@ -3,8 +3,9 @@
 import asyncio
 import logging
 from datetime import timedelta
+from time import monotonic
 
-from app.models import deals, jobs, workspaces
+from app.models import agent_runs, deals, jobs, workspaces
 from app.orchestration.adapters import Gateway
 from app.orchestration.demo import process, stage
 from app.orchestration.dispatch import ScriptedProposals, dispatch
@@ -53,12 +54,16 @@ async def claim(sessions):
 
 async def finish(sessions, claim_row, gateway=None):
     scripted = (claim_row.payload or {}).get("kind") in {"recover", "negotiate"}
+    started = monotonic()
     proposal = None
+    tools = ()
     if scripted and claim_row.attempts <= MAX_ATTEMPTS:
         try:
-            proposal = await dispatch(
+            result = await dispatch(
                 sessions, claim_row, gateway or Gateway(ScriptedProposals())
             )
+            if result:
+                proposal, tools = result
         except Exception as exc:  # noqa: BLE001 - adapter failures use bounded retries below
             log.warning("Proposal unavailable (%s)", type(exc).__name__)
     async with sessions.begin() as session:
@@ -99,11 +104,34 @@ async def finish(sessions, claim_row, gateway=None):
                 log.warning("Demo job failed (%s)", type(exc).__name__)
                 status = "queued" if job.attempts < MAX_ATTEMPTS else "failed"
                 error = "processing_error"
+        payload = job.payload or {}
+        task = payload.get("kind", "fixture_message")
+        run_id = await session.scalar(
+            agent_runs.insert()
+            .values(
+                workspace_id=job.workspace_id,
+                deal_id=job.deal_id,
+                task=task,
+                provider="local-demo",
+                model="scripted",
+                latency_ms=round((monotonic() - started) * 1000),
+                tools=list(tools),
+                outcome=status,
+                error_code=error,
+                summary={
+                    "completed": "Simulation processed.",
+                    "queued": "Simulation retry scheduled.",
+                    "failed": "Simulation stopped.",
+                }[status],
+            )
+            .returning(agent_runs.c.id)
+        )
         await session.execute(
             jobs.update()
             .where(jobs.c.workspace_id == job.workspace_id, jobs.c.id == job.id)
             .values(
                 status=status,
+                payload={**payload, "runs": [*payload.get("runs", []), run_id]},
                 error_code=error,
                 lease_until=None,
                 available_at=func.now()
