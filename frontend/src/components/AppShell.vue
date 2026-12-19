@@ -47,9 +47,10 @@ const menu = [
 <template>
   <DesktopShell>
     <template #sidebar>
-      <Sidebar class="gap-0.5 p-2">
+      <Sidebar>
         <SidebarHeader title="DealPilot" subtitle="Demo Manager" :menu-items="menu" />
-        <div class="flex flex-1 flex-col gap-0.5 overflow-y-auto">
+        <!-- The header brings its own gutter. Everything below shares this one. -->
+        <div class="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1.5">
           <SidebarItem
             label="Dashboard"
             icon="lucide-layout-dashboard"
@@ -76,12 +77,15 @@ const menu = [
             </template>
           </SidebarItem>
         </div>
+        <!-- A card cannot fit the icon rail, so it leaves with the labels. -->
         <SidebarCard
-          class="mt-auto"
+          class="mx-2 mt-auto [[data-state=collapsed]_&]:hidden"
           :title="mode === 'unknown' ? 'Simulated workspace' : `Simulated workspace · ${MODE_LABELS[mode]}`"
           :description="NOTICES[mode]"
         />
-        <SidebarCollapseToggle />
+        <div class="p-2">
+          <SidebarCollapseToggle />
+        </div>
       </Sidebar>
     </template>
     <RouterView />
