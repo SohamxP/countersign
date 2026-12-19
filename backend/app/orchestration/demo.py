@@ -59,16 +59,19 @@ async def candidates(session, workspace):
     ]
 
 
-async def review(session, row, proposal, version):
-    profiles = await candidates(session, row.workspace_id)
+def review_context(row, profiles):
     selected = next((c for c in profiles if c.creator_id == row.creator_id), None)
-    context = ReviewContext(
+    return ReviewContext(
         deal=campaign(row),
         creator=selected,
         state=row.state,
         state_version=row.state_version,
         permitted_recipients=("brand", "creator"),
     )
+
+
+async def review(session, row, proposal, version):
+    context = review_context(row, await candidates(session, row.workspace_id))
     return validate_proposed_action(proposal, context, expected_version=version)
 
 
@@ -128,25 +131,6 @@ async def agreement_proposal(session, row, proof, offer):
 
 
 async def process(session, job, row):
-    if job.payload.get("kind") == "recover":
-        if (
-            not row.stalled_at
-            or not row.recovery
-            or row.recovery["resume"] != row.state
-        ):
-            return
-        await stage(
-            session,
-            row,
-            Proposal(
-                action="follow_up",
-                recipient="brand" if row.state == "AWAITING_BRAND" else "creator",
-                reason="Waiting for a response in this simulated conversation.",
-                draft_message="Do you have any questions about the campaign terms?",
-                requires_approval=True,
-            ),
-        )
-        return
     message = await fetch(
         session,
         scoped(messages, row.workspace_id).where(

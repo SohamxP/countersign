@@ -17,11 +17,7 @@ from app.tools.readonly import ToolSnapshot, invoke
 ToolCall = Callable[[str, dict], dict]
 
 
-class AgentAdapter(Protocol):
-    async def analyze_email(self, email: IncomingEmail) -> EmailAnalysis: ...
-    async def interpret_response(
-        self, message: ConversationMessage, context: NegotiationContext
-    ) -> Interpretation: ...
+class ProposalAdapter(Protocol):
     async def negotiate(
         self, context: NegotiationContext, tools: ToolCall
     ) -> Proposal: ...
@@ -30,11 +26,18 @@ class AgentAdapter(Protocol):
     ) -> Proposal: ...
 
 
+class AgentAdapter(ProposalAdapter, Protocol):
+    async def analyze_email(self, email: IncomingEmail) -> EmailAnalysis: ...
+    async def interpret_response(
+        self, message: ConversationMessage, context: NegotiationContext
+    ) -> Interpretation: ...
+
+
 class Gateway:
     """Bound in-flight calls per process. Each proposal gets its own tool budget."""
 
     def __init__(
-        self, adapter: AgentAdapter, concurrency: int = 2, timeout: float = 15
+        self, adapter: ProposalAdapter, concurrency: int = 2, timeout: float = 15
     ):
         if concurrency < 1 or timeout <= 0:
             raise ValueError("Positive limits required")
@@ -50,9 +53,13 @@ class Gateway:
             return result_type.model_validate(result)
 
     async def analyze_email(self, email):
+        if not hasattr(self.adapter, "analyze_email"):
+            raise RuntimeError("Email adapter unavailable")
         return await self._call(self.adapter.analyze_email, EmailAnalysis, email)
 
     async def interpret_response(self, message, context):
+        if not hasattr(self.adapter, "interpret_response"):
+            raise RuntimeError("Interpretation adapter unavailable")
         return await self._call(
             self.adapter.interpret_response, Interpretation, message, context
         )
@@ -82,12 +89,16 @@ class Gateway:
             agency_policy={"commission_rate": facts.deal.commission_rate},
         )
         calls = []
+        attempts = 0
 
         def tools(name, arguments):
-            if len(calls) >= 6:
+            nonlocal attempts
+            attempts += 1
+            if attempts > 6:
                 raise ValueError("Tool call limit reached")
+            result = invoke(snapshot, name, arguments)
             calls.append(name)
-            return invoke(snapshot, name, arguments)
+            return result
 
         method = self.adapter.recover_deal if recovery else self.adapter.negotiate
         result = await self._call(method, Proposal, context, tools)

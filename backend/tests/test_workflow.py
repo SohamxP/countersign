@@ -434,3 +434,29 @@ def test_scan_due_once(client):
     assert follow["proposal"]["recipient"] == "brand"
     assert decide(client, follow).status_code == 200
     assert detail(client, event)["state"] == "AWAITING_BRAND"
+
+
+def test_recheck_after_adapter_returns(client):
+    from app.orchestration.adapters import Gateway
+    from app.orchestration.dispatch import ScriptedProposals
+
+    event = approved_pitch(client)
+    receipt = client.post("/api/deals/" + event["deal_id"] + "/recover").json()
+    sessions = client.app.state.sessions
+    seen = []
+
+    class ChangingAdapter(ScriptedProposals):
+        async def recover_deal(self, context, tools):
+            seen.append(sessions.kw["bind"].pool.checkedout())
+            with client.engine.begin() as db:
+                db.execute(
+                    deals.update()
+                    .where(deals.c.workspace_id == client.ws)
+                    .values(state_version=context.state_version + 1)
+                )
+            return await super().recover_deal(context, tools)
+
+    client.portal.call(queue.run_one, sessions, Gateway(ChangingAdapter()))
+    assert seen == [0]
+    assert client.get("/api/jobs/" + receipt["job_id"]).json()["status"] == "failed"
+    assert len(detail(client, event)["actions"]) == 1

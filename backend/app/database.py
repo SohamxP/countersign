@@ -26,7 +26,13 @@ async def lifespan(app: FastAPI):
     )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     task = (
-        asyncio.create_task(worker(app.state.sessions, settings.recovery_idle_hours))
+        asyncio.create_task(
+            worker(
+                app.state.sessions,
+                settings.recovery_idle_hours,
+                settings.max_concurrent_llm_requests,
+            )
+        )
         if settings.demo_mode and settings.demo_worker
         else None
     )

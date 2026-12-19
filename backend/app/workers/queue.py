@@ -5,7 +5,9 @@ import logging
 from datetime import timedelta
 
 from app.models import deals, jobs, workspaces
-from app.orchestration.demo import process
+from app.orchestration.adapters import Gateway
+from app.orchestration.demo import process, stage
+from app.orchestration.dispatch import ScriptedProposals, dispatch
 from app.orchestration.recovery import scan_due
 from app.orchestration.store import fetch, scoped
 from sqlalchemy import and_, func, or_, select
@@ -49,7 +51,16 @@ async def claim(sessions):
         )
 
 
-async def finish(sessions, claim_row):
+async def finish(sessions, claim_row, gateway=None):
+    scripted = (claim_row.payload or {}).get("kind") in {"recover", "negotiate"}
+    proposal = None
+    if scripted and claim_row.attempts <= MAX_ATTEMPTS:
+        try:
+            proposal = await dispatch(
+                sessions, claim_row, gateway or Gateway(ScriptedProposals())
+            )
+        except Exception as exc:  # noqa: BLE001 - adapter failures use bounded retries below
+            log.warning("Proposal unavailable (%s)", type(exc).__name__)
     async with sessions.begin() as session:
         job = await fetch(
             session,
@@ -78,7 +89,12 @@ async def finish(sessions, claim_row):
         else:
             try:
                 async with session.begin_nested():
-                    await process(session, job, row)
+                    if scripted:
+                        if not proposal:
+                            raise ValueError("No proposal available")
+                        await stage(session, row, proposal)
+                    else:
+                        await process(session, job, row)
             except Exception as exc:  # noqa: BLE001 - isolate each job and roll back its savepoint
                 log.warning("Demo job failed (%s)", type(exc).__name__)
                 status = "queued" if job.attempts < MAX_ATTEMPTS else "failed"
@@ -96,14 +112,15 @@ async def finish(sessions, claim_row):
         )
 
 
-async def run_one(sessions):
+async def run_one(sessions, gateway=None):
     job = await claim(sessions)
     if job:
-        await finish(sessions, job)
+        await finish(sessions, job, gateway)
     return job is not None
 
 
-async def worker(sessions, idle_hours):
+async def worker(sessions, idle_hours, concurrency):
+    gateway = Gateway(ScriptedProposals(), concurrency)
     loop = asyncio.get_running_loop()
     next_scan = 0
     while True:
@@ -111,7 +128,7 @@ async def worker(sessions, idle_hours):
             if loop.time() >= next_scan:
                 await scan_due(sessions, idle_hours)
                 next_scan = loop.time() + 60
-            if not await run_one(sessions):
+            if not await run_one(sessions, gateway):
                 await asyncio.sleep(0.5)
         except (SQLAlchemyError, OSError):
             log.warning("Demo queue unavailable")

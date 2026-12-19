@@ -17,6 +17,7 @@ from app.schemas.contracts import Contract, ConversationMessage, Money, Proposal
 class Lookup(Contract):
     name: Literal[
         "get_deal_terms",
+        "get_waiting_party",
         "get_creator_profile",
         "get_negotiation_history",
         "check_availability",
@@ -70,6 +71,12 @@ def invoke(snapshot: ToolSnapshot, name: str, arguments: dict) -> dict:
         return {"creator_net": str(amount), "currency": deal.terms.currency}
 
     Lookup(name=name, **arguments)
+    if name == "get_waiting_party":
+        return {
+            "recipient": {"AWAITING_BRAND": "brand", "AWAITING_CREATOR": "creator"}.get(
+                context.state
+            )
+        }
     if name == "get_deal_terms":
         return deal.terms.model_dump(mode="json")
     if name == "get_negotiation_history":
