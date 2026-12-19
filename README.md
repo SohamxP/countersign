@@ -83,7 +83,15 @@ facts for `Deal`, `Candidate` and `ReviewContext`. Run the focused tests with
   a tool name and an argument object. Only the last two come from the agent.
   No tool writes to the database, approves an offer or sends a message.
 
-## Phase 3 simulated workflow
+## Run the simulated workflow
+
+With the API running locally on port 8000 and the virtual environment active,
+run `python backend/demo.py` in another terminal from the repository root.
+The walkthrough creates its own demo workspace and acts as the simulated manager
+for five approvals. It ends at `CONFIRMED` for USD 6,500.00. Each run leaves its
+synthetic records in the local database. No external messages are delivered.
+
+### Manual walkthrough
 
 Use a local migrated database and the Uvicorn command above. Open
 [Swagger UI](http://127.0.0.1:8000/docs). All messages and proposals are simulated.
@@ -108,6 +116,14 @@ The adapter matches exact fixture bodies. It makes no provider calls.
    `POST /api/deals/{deal_id}/reply`. Poll the new job, then review the $6,500
    brand request. Approving records one simulated message and moves the deal to
    `AWAITING_BRAND`. The authorized budget remains unchanged.
+6. Submit [BrandAcceptance.json](backend/fixtures/BrandAcceptance.json) to the
+   same reply endpoint. Poll again and approve the revised creator offer.
+7. Submit [CreatorAcceptance.json](backend/fixtures/CreatorAcceptance.json).
+   The new `confirm` action requires a separate manager decision. Approval
+   rechecks both messages, the offer and financial policy. It records the
+   agreement without sending another message. To test a direct acceptance,
+   submit [InitialAcceptance.json](backend/fixtures/InitialAcceptance.json)
+   immediately after the original pitch instead of steps 5–7.
 
 [IncomingEmail.json](backend/fixtures/IncomingEmail.json) produces a clarification
 draft. Unrecognized text stops at `CLARIFICATION_REQUIRED`. There is no automatic
@@ -119,7 +135,15 @@ three attempts. Set `DEMO_WORKER=false` to pause it and `DEMO_MODE=false` to
 disable the demo. This is a local demo with open session creation, no session
 expiry and no production identity system. Keep it off public networks.
 
-Remaining integration includes real agent adapters, explicit negotiation and
-recovery triggers, agreement confirmation, and deployment. External inference
-must run outside database transactions. The scripted adapter runs locally inside
-a transaction and must never be replaced inline with a network call.
+### Negotiation and recovery
+
+- For unresolved replies on identified campaigns,
+  `POST /api/deals/{deal_id}/negotiate` requests a clarification draft. Initial
+  pitches and counteroffers already run through ingestion and reply jobs.
+- `POST /api/deals/{deal_id}/recover` simulates a stall for a waiting deal.
+  `GET /api/recovery` lists stalled deals. The active worker also scans once a
+  minute in batches of 25 after `RECOVERY_IDLE_HOURS` of inactivity (default 48).
+  No scan runs while the app sleeps. No external scheduler is configured.
+- A follow-up enters the same approval queue. Approval and rejection both resume
+  the prior waiting state. A reply invalidates an outstanding follow-up.
+  Use distinct event IDs for each new message in one workspace.
