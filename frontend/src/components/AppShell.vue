@@ -13,7 +13,9 @@ import {
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useDashboard, useRecovery } from "../api/queries";
+import { useAiMode } from "../jobs/useAiMode";
 import { isActive, useJobs } from "../jobs/useJobs";
+import { MODE_LABELS } from "../lib/agent";
 import { session } from "../session";
 
 const route = useRoute();
@@ -21,6 +23,14 @@ const { toggleColorScheme } = useColorScheme();
 const dashboard = useDashboard();
 const stalled = useRecovery();
 const jobs = useJobs();
+const mode = useAiMode();
+
+/** The disclaimer stays in every mode: nothing leaves the demo workspace. */
+const NOTICES = {
+  scripted: "Scripted replies stand in for the AI. No real messages are sent.",
+  live: "A live AI model drafts every message. No real messages are sent.",
+  unknown: "Demo data only. No real messages are sent.",
+};
 
 const counts = computed(() => ({
   approvals: dashboard.data.value?.pending_actions ?? 0,
@@ -68,8 +78,8 @@ const menu = [
         </div>
         <SidebarCard
           class="mt-auto"
-          title="Simulated workspace"
-          description="Demo data only. No real messages are sent."
+          :title="mode === 'unknown' ? 'Simulated workspace' : `Simulated workspace · ${MODE_LABELS[mode]}`"
+          :description="NOTICES[mode]"
         />
         <SidebarCollapseToggle />
       </Sidebar>

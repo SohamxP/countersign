@@ -2,6 +2,7 @@
 import { Badge } from "frappe-ui";
 import type { Activity } from "../api/types";
 import type { JobProgress } from "../jobs/useJobs";
+import { agentLabel } from "../lib/agent";
 import { ago, shortId } from "../lib/format";
 
 const THEMES = { queued: "gray", running: "blue", completed: "green", failed: "red", unknown: "gray" } as const;
@@ -21,7 +22,7 @@ function details(activity: Activity) {
     activity.input_tokens == null
       ? ""
       : ` · ${activity.input_tokens} in / ${activity.output_tokens ?? 0} out tokens`;
-  return `${activity.provider} · ${activity.model} · ${tools} · ${activity.latency_ms} ms${tokens}`;
+  return `${agentLabel(activity)} · ${tools} · ${activity.latency_ms} ms${tokens}`;
 }
 </script>
 
