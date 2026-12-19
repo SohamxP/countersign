@@ -1,0 +1,11 @@
+app_name = "dealpilot_bridge"
+app_title = "DealPilot Bridge"
+app_publisher = "DealPilot"
+app_description = "Server-side DealPilot integration"
+app_email = "dev@example.test"
+required_apps = ["crm"]
+after_install = "dealpilot_bridge.crm.install"
+after_migrate = "dealpilot_bridge.crm.install"
+doc_events = {"CRM Deal": {"validate": "dealpilot_bridge.crm.guard"}}
+has_permission = {"CRM Deal": "dealpilot_bridge.crm.permission"}
+permission_query_conditions = {"CRM Deal": "dealpilot_bridge.crm.condition"}
