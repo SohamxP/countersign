@@ -1,0 +1,12 @@
+[
+  {"id": "rec_01", "stall_reason": "brand_silent", "waiting": "brand", "history": ["Manager sent USD 6500 counteroffer to brand 72h ago; no reply."], "expected_action": "follow_up", "expected_recipient": "brand"},
+  {"id": "rec_02", "stall_reason": "creator_silent", "waiting": "creator", "history": ["Manager pitched USD 6000 campaign to creator 48h ago; no reply."], "expected_action": "follow_up", "expected_recipient": "creator"},
+  {"id": "rec_03", "stall_reason": "brand_silent", "waiting": "brand", "history": ["Asked brand to clarify usage rights 60h ago; no reply."], "expected_action": "follow_up", "expected_recipient": "brand"},
+  {"id": "rec_04", "stall_reason": "creator_silent", "waiting": "creator", "history": ["Shared brand-approved USD 6500 offer with creator 50h ago; no reply."], "expected_action": "follow_up", "expected_recipient": "creator"},
+  {"id": "rec_05", "stall_reason": "budget_disagreement", "waiting": "brand", "history": ["Creator rejected USD 5000. Brand has not responded to USD 5625 counter."], "expected_action": "follow_up", "expected_recipient": "brand"},
+  {"id": "rec_06", "stall_reason": "exclusivity_disagreement", "waiting": "brand", "history": ["Creator asked to shorten 90-day exclusivity to 30 days. Awaiting brand response."], "expected_action": "follow_up", "expected_recipient": "brand"},
+  {"id": "rec_07", "stall_reason": "deadline_risk", "waiting": "brand", "history": ["Campaign deadline is in 48 hours and deliverables remain unconfirmed."], "expected_action": "escalate", "expected_recipient": "manager"},
+  {"id": "rec_08", "stall_reason": "repeated_rejection", "waiting": "brand", "history": ["Brand rejected first counteroffer.", "Brand rejected second counteroffer.", "Third offer refused."], "expected_action": "escalate", "expected_recipient": "manager"},
+  {"id": "rec_09", "stall_reason": "repeated_rejection", "waiting": "creator", "history": ["Creator rejected initial pitch.", "Creator rejected revised pitch.", "No feasible alternative found."], "expected_action": "escalate", "expected_recipient": "manager"},
+  {"id": "rec_10", "stall_reason": "inactive_deal", "waiting": "brand", "history": ["No messages exchanged for 5 days after initial budget inquiry."], "expected_action": "follow_up", "expected_recipient": "brand"}
+]

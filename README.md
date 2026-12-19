@@ -168,6 +168,32 @@ summaries. Token counts stay null. No live model, provider fallback or external
 delivery is configured. Run `python -m pytest -q backend/tests/test_adapters.py`
 for isolated contract checks.
 
+### AI Intelligence Layer
+
+The OpenRouter free-only AI adapter (`app.ai.adapter:create_adapter`) plugs into `Gateway` when `AI_MODE=live`. All AI proposals require human manager approval; the AI never writes to the database, never sends external messages, and never computes financial math itself (it calls the backend's read-only tools).
+
+- **Architecture (`backend/app/ai/`):**
+  - `analyze_email(email)` classifies incoming brand emails (`sponsorship`, `spam`, `suspicious`, `other`), extracts `CampaignTerms`, and verifies **exact verbatim substring excerpts** from the source email (`validation.py`).
+  - `interpret_response(message, context)` classifies brand/creator replies (`accept`, `conditional_accept`, `object`, `clarify`, `decline`, `unknown`) without ever treating conditional language as acceptance.
+  - `negotiate(context, tools)` defaults to **prefetch mode** (`AI_NEGOTIATION_MODE=prefetch`): code concurrently prefetches backend tool facts (`calculate_feasible_offer`, `check_availability`, `check_exclusivity`, `get_creator_profile`, and `find_alternative_creators` when needed) via `Gateway`, derives policy-permitted actions, runs **1** structured LLM call, enforces guardrails (including brand-facing commission/floor leak checks), and verifies counteroffers with `validate_counteroffer`. (Legacy multi-turn tool loop is preserved via `AI_NEGOTIATION_MODE=agentic`.)
+  - `recover_deal(context, tools)` defaults to **prefetch mode** (`AI_RECOVERY_MODE=prefetch`): gathers waiting party, history, feasibility, and availability via backend tools, deterministically forces manager escalation after `>= 3` rejections, and drafts a concise follow-up or escalation.
+- **Free-only & quota safety:** Only `:free` models on `ALLOWED_FREE_MODELS` (`backend/app/ai/config.py`) are permitted (`openrouter/free` and paid models are rejected). `QuotaTracker` enforces `AI_REQUESTS_PER_MINUTE` (default `15`) and `AI_DAILY_REQUEST_BUDGET` (default `45`), stopping immediately on `429`.
+- **Setup & running locally:**
+  1. Copy `.env.example` (or `backend/.env.example`) to `.env` (gitignored) and set `OPENROUTER_API_KEY` (no credits required for `:free` models), `DATABASE_URL`, and `AI_MODE=live`.
+  2. Install dependencies: `python -m pip install -r backend/requirements.txt`.
+  3. Discover live free OpenRouter models (consumes zero completion quota):
+     `python evaluation/probe_models.py`
+  4. Run AI unit tests (no network/quota): `python -m pytest backend/tests/ai -q`.
+  5. Run full test suite + regression guard:
+     `python -m pytest -q -rA > evaluation/current_results.txt` and `python evaluation/compare_tests.py`.
+  6. Run live smoke test (consumes ~3 free requests): `cd backend && python -m app.ai.smoke`.
+  7. Run evaluation: `python evaluation/run_eval.py --mode mock` (or `--mode live --limit 10`).
+  8. Start API with live AI:
+     - Bash: `AI_MODE=live AI_ADAPTER_FACTORY=app.ai.adapter:create_adapter python -m uvicorn app.main:app --app-dir backend --reload`
+     - PowerShell: `$env:AI_MODE="live"; $env:AI_ADAPTER_FACTORY="app.ai.adapter:create_adapter"; python -m uvicorn app.main:app --app-dir backend --reload`
+- **Privacy note:** Free OpenRouter endpoints may log prompts. Use synthetic data only.
+- See [docs/AI.md](docs/AI.md) for the complete environment variable table, Render deployment checklist, and troubleshooting, and [docs/AI_DISCOVERY.md](docs/AI_DISCOVERY.md) for contract and prefetch design details.
+
 ## Docker and hosted setup
 
 From the repo root, run `scripts/docker-smoke.sh` with Docker running. It builds

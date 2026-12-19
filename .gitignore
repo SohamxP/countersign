@@ -226,3 +226,14 @@ __marimo__/
 .env.*
 !.env.example
 node_modules/
+
+# AI layer local artifacts
+.ai_cache/
+evaluation/results.json
+evaluation/selftest_results.json
+evaluation/optimize_results.json
+evaluation/baseline_*.txt
+evaluation/current_results.txt
+evaluation/model_candidates.json
+*.pyc
+.venv/

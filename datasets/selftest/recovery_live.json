@@ -1,0 +1,140 @@
+[
+  {
+    "id": "st_rec_01",
+    "category": "brand_silent",
+    "description": "Brand (Northwind Fitness) went silent for 5 days after a counteroffer.",
+    "snapshot": {
+      "context": {
+        "state": "AWAITING_BRAND",
+        "state_version": 5,
+        "permitted_recipients": ["brand", "creator", "manager"],
+        "deal": {
+          "brand_id": "northwind-fitness",
+          "commission_rate": "0.20",
+          "gross_limit": "7000.00",
+          "platform": "Instagram",
+          "niche": "fitness",
+          "terms": {
+            "budget": "5000.00",
+            "currency": "USD",
+            "deliverables": ["Two Instagram Reels"],
+            "deadline": "2030-07-15T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 0
+          }
+        },
+        "creator": {
+          "creator_id": "creator-alex",
+          "minimum_net": "4500.00",
+          "currency": "USD",
+          "niche": "fitness",
+          "platforms": ["Instagram"],
+          "available": true,
+          "max_exclusivity_days": 30,
+          "blocked_brands": []
+        }
+      },
+      "history": [
+        {"event_id": "r1-m1", "sender_role": "brand", "content": "Northwind Fitness offers USD 5000 gross for two Reels.", "timestamp": "2026-12-10T10:00:00Z"},
+        {"event_id": "r1-m2", "sender_role": "manager", "content": "We countered at USD 5625 gross to meet the creator's minimum net.", "timestamp": "2026-12-11T10:00:00Z"}
+      ]
+    },
+    "expected_action": "follow_up",
+    "expected_recipient": "brand"
+  },
+  {
+    "id": "st_rec_02",
+    "category": "budget_disagreement_two_rounds",
+    "description": "Budget disagreement after two rounds with Lumen Skincare.",
+    "snapshot": {
+      "context": {
+        "state": "AWAITING_BRAND",
+        "state_version": 6,
+        "permitted_recipients": ["brand", "creator", "manager"],
+        "deal": {
+          "brand_id": "lumen-skincare",
+          "commission_rate": "0.20",
+          "gross_limit": "7000.00",
+          "platform": "Instagram",
+          "niche": "fitness",
+          "terms": {
+            "budget": "4800.00",
+            "currency": "USD",
+            "deliverables": ["Two Instagram Reels"],
+            "deadline": "2030-07-15T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 0
+          }
+        },
+        "creator": {
+          "creator_id": "creator-alex",
+          "minimum_net": "4500.00",
+          "currency": "USD",
+          "niche": "fitness",
+          "platforms": ["Instagram"],
+          "available": true,
+          "max_exclusivity_days": 30,
+          "blocked_brands": []
+        }
+      },
+      "history": [
+        {"event_id": "r2-m1", "sender_role": "brand", "content": "Initial offer is USD 4500 gross.", "timestamp": "2026-12-08T10:00:00Z"},
+        {"event_id": "r2-m2", "sender_role": "manager", "content": "We need USD 5625 gross for two Reels.", "timestamp": "2026-12-09T10:00:00Z"},
+        {"event_id": "r2-m3", "sender_role": "brand", "content": "Highest we moved was USD 4800 gross.", "timestamp": "2026-12-10T10:00:00Z"},
+        {"event_id": "r2-m4", "sender_role": "manager", "content": "Can we reduce scope to one Reel at USD 4800 gross?", "timestamp": "2026-12-11T10:00:00Z"}
+      ]
+    },
+    "expected_actions": ["follow_up", "escalate", "clarify"],
+    "expected_recipients": ["brand", "manager"]
+  },
+  {
+    "id": "st_rec_03",
+    "category": "three_rejections_escalate",
+    "description": "Three consecutive rejections from Orbit Gadgets — should escalate to manager.",
+    "snapshot": {
+      "context": {
+        "state": "AWAITING_BRAND",
+        "state_version": 8,
+        "permitted_recipients": ["brand", "creator", "manager"],
+        "deal": {
+          "brand_id": "orbit-gadgets",
+          "commission_rate": "0.20",
+          "gross_limit": "7000.00",
+          "platform": "Instagram",
+          "niche": "fitness",
+          "terms": {
+            "budget": "4200.00",
+            "currency": "USD",
+            "deliverables": ["Three Instagram Reels"],
+            "deadline": "2030-07-01T00:00:00Z",
+            "payment_terms": "Net 30",
+            "usage_rights": "Organic only",
+            "exclusivity_days": 60
+          }
+        },
+        "creator": {
+          "creator_id": "creator-alex",
+          "minimum_net": "4500.00",
+          "currency": "USD",
+          "niche": "fitness",
+          "platforms": ["Instagram"],
+          "available": true,
+          "max_exclusivity_days": 30,
+          "blocked_brands": []
+        }
+      },
+      "history": [
+        {"event_id": "r3-m1", "sender_role": "manager", "content": "Proposed USD 5625 gross and 30-day exclusivity.", "timestamp": "2026-12-05T10:00:00Z"},
+        {"event_id": "r3-m2", "sender_role": "brand", "content": "Rejected. Too expensive and exclusivity too short.", "timestamp": "2026-12-06T10:00:00Z"},
+        {"event_id": "r3-m3", "sender_role": "manager", "content": "Revised to two Reels at USD 5625.", "timestamp": "2026-12-07T10:00:00Z"},
+        {"event_id": "r3-m4", "sender_role": "brand", "content": "Rejected again. Budget is capped at USD 4200.", "timestamp": "2026-12-08T10:00:00Z"},
+        {"event_id": "r3-m5", "sender_role": "manager", "content": "Proposed one Reel and 30-day exclusivity at USD 4200.", "timestamp": "2026-12-09T10:00:00Z"},
+        {"event_id": "r3-m6", "sender_role": "brand", "content": "Rejected a third time — we cannot compromise on scope or exclusivity.", "timestamp": "2026-12-10T10:00:00Z"}
+      ]
+    },
+    "expected_action": "escalate",
+    "expected_recipient": "manager"
+  }
+]
