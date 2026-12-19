@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from app.models import deals, jobs, workspaces
 from app.orchestration.demo import process
+from app.orchestration.recovery import scan_due
 from app.orchestration.store import fetch, scoped
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -102,9 +103,14 @@ async def run_one(sessions):
     return job is not None
 
 
-async def worker(sessions):
+async def worker(sessions, idle_hours):
+    loop = asyncio.get_running_loop()
+    next_scan = 0
     while True:
         try:
+            if loop.time() >= next_scan:
+                await scan_due(sessions, idle_hours)
+                next_scan = loop.time() + 60
             if not await run_one(sessions):
                 await asyncio.sleep(0.5)
         except (SQLAlchemyError, OSError):

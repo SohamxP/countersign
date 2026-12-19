@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr("")
     demo_mode: bool = True
     demo_worker: bool = True
+    recovery_idle_hours: PositiveInt = 48
     zero_cost_mode: bool = True
     max_concurrent_llm_requests: PositiveInt = 2
 

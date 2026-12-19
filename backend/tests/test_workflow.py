@@ -411,3 +411,26 @@ def test_reply_cancels_recovery(client, pending):
     if pending:
         assert view["actions"][-2]["status"] == "stale"
         assert decide(client, view["actions"][-2]).status_code == 409
+
+
+def test_scan_due_once(client):
+    from datetime import timedelta
+
+    event = approved_pitch(client)
+    request = respond(client, event, "CreatorReply")
+    assert decide(client, request["actions"][-1]).status_code == 200
+    sessions = client.app.state.sessions
+    assert client.portal.call(queue.scan_due, sessions, 48) == 0
+    with client.engine.begin() as db:
+        db.execute(
+            deals.update()
+            .where(deals.c.workspace_id == client.ws)
+            .values(last_activity=func.now() - timedelta(hours=49))
+        )
+    assert client.portal.call(queue.scan_due, sessions, 48) == 1
+    assert client.portal.call(queue.scan_due, sessions, 48) == 0
+    run(client)
+    follow = detail(client, event)["actions"][-1]
+    assert follow["proposal"]["recipient"] == "brand"
+    assert decide(client, follow).status_code == 200
+    assert detail(client, event)["state"] == "AWAITING_BRAND"
