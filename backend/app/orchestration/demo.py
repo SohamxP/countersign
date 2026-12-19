@@ -21,7 +21,7 @@ COMPLETE = body("CompleteEmail")
 INCOMPLETE = body("IncomingEmail")
 OBJECTION = body("CreatorReply")
 BRAND_YES = body("BrandAcceptance")
-CREATOR_YES = body("CreatorAcceptance")
+CREATOR_ACCEPTANCES = {body("CreatorAcceptance"): 6500, body("InitialAcceptance"): 6000}
 
 
 def campaign(row):
@@ -93,6 +93,38 @@ async def current_offer(session, row, recipient):
     if not action or action.proposal["recipient"] != recipient:
         return None
     return offer
+
+
+async def agreement_proposal(session, row, proof, offer):
+    """Re-read the exact parties' messages and approved proposal at decision time."""
+    evidence = (
+        await session.execute(
+            scoped(messages, row.workspace_id).where(
+                messages.c.deal_id == row.id,
+                messages.c.direction == "incoming",
+                messages.c.event_id.in_([proof.brand_event_id, proof.creator_event_id]),
+            )
+        )
+    ).mappings()
+    by_event = {m.event_id: (m.sender_role, m.content) for m in evidence}
+    brand_body = BRAND_YES if offer.amount == 6500 else COMPLETE
+    if by_event.get(proof.brand_event_id) != ("brand", brand_body):
+        return None
+    sender, content = by_event.get(proof.creator_event_id, (None, None))
+    if sender != "creator" or CREATOR_ACCEPTANCES.get(content) != offer.amount:
+        return None
+    action = await fetch(
+        session,
+        scoped(pending_actions, row.workspace_id).where(
+            pending_actions.c.deal_id == row.id,
+            pending_actions.c.deal_version == offer.version,
+            pending_actions.c.status == "approved",
+        ),
+    )
+    proposal = Proposal.model_validate(action.proposal)
+    if proposal.proposed_budget == offer.amount and proposal.currency == offer.currency:
+        return proposal
+    return None
 
 
 async def process(session, job, row):
@@ -208,14 +240,21 @@ async def process(session, job, row):
     elif (
         row.state == "NEGOTIATING"
         and message.sender_role == "creator"
-        and message.content == CREATOR_YES
+        and message.content in CREATOR_ACCEPTANCES
     ):
         offer = await current_offer(session, row, "creator")
-        if offer and offer.amount == 6500 and row.provenance.get("budget_event_id"):
+        if (
+            offer
+            and offer.amount == CREATOR_ACCEPTANCES[message.content]
+            and offer.amount == row.budget
+            and offer.currency == "USD"
+        ):
             confirmation = Confirmation(
                 offer_version=offer.version,
                 creator_id=row.creator_id,
-                brand_event_id=row.provenance["budget_event_id"],
+                brand_event_id=row.provenance.get(
+                    "budget_event_id", row.provenance["source_event_id"]
+                ),
                 creator_event_id=message.event_id,
             )
             row = await transition(session, row, "PENDING_APPROVAL")

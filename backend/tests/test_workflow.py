@@ -345,3 +345,29 @@ def test_conditional_or_mismatched_acceptance(client):
         body="Yes, if you double the budget.",
     )
     assert view["state"] == "CLARIFICATION_REQUIRED"
+
+
+def test_direct_acceptance_rechecks_evidence(client):
+    from app.models import messages
+
+    event = approved_pitch(client)
+    action = respond(client, event, "InitialAcceptance")["actions"][-1]
+    assert action["proposal"]["action"] == "confirm"
+    with client.engine.begin() as db:
+        db.execute(
+            messages.update()
+            .where(
+                messages.c.workspace_id == client.ws,
+                messages.c.sender_role == "creator",
+            )
+            .values(content="Only if usage changes")
+        )
+    assert decide(client, action).status_code == 409
+    assert detail(client, event)["offers"][-1]["status"] == "proposed"
+
+
+def test_direct_acceptance(client):
+    event = approved_pitch(client)
+    action = respond(client, event, "InitialAcceptance")["actions"][-1]
+    assert decide(client, action).status_code == 200
+    assert detail(client, event)["state"] == "CONFIRMED"

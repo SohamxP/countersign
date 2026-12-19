@@ -21,9 +21,16 @@ from app.models import (
     pending_actions,
     workspaces,
 )
-from app.orchestration.demo import campaign, candidates, current_offer, review
+from app.orchestration.demo import (
+    agreement_proposal,
+    campaign,
+    candidates,
+    current_offer,
+    review,
+)
 from app.orchestration.store import fetch, scoped, transition
 from app.schemas.contracts import (
+    CampaignTerms,
     IncomingEmail,
     IngestAccepted,
     JobStatus,
@@ -375,22 +382,17 @@ async def confirm(scope, row, action, decision):
     if approved:
         terms = campaign(row).terms
         if (
-            terms != type(terms).model_validate(offer.terms)
+            terms != CampaignTerms.model_validate(offer.terms)
             or terms.budget != offer.amount
             or row.budget != offer.amount
             or row.currency != offer.currency
-            or row.provenance.get("budget_event_id") != proof.brand_event_id
+            or row.provenance.get("budget_event_id", row.provenance["source_event_id"])
+            != proof.brand_event_id
         ):
             raise HTTPException(409, "Agreed terms changed")
-        check = Proposal(
-            action="counteroffer",
-            recipient="creator",
-            proposed_budget=offer.amount,
-            currency=offer.currency,
-            requires_approval=True,
-            reason="Revalidate accepted terms",
-            draft_message="Internal confirmation check",
-        )
+        check = await agreement_proposal(scope.db, row, proof, offer)
+        if not check:
+            raise HTTPException(409, "Acceptance evidence changed")
         result = await review(scope.db, row, check, action.deal_version)
         if not result.ready_for_review:
             raise HTTPException(409, detail=list(result.blockers))
