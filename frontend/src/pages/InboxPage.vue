@@ -82,11 +82,11 @@ function simulate(email: Pick<EmailScenario, "sender" | "subject" | "body">) {
         <ul v-else class="flex flex-col divide-y divide-outline-gray-2">
           <li v-for="message in messages" :key="message.event_id">
             <RouterLink
-              class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-4 py-3 hover:bg-surface-gray-1 md:grid-cols-[auto_13rem_minmax(0,1fr)_10rem_6rem]"
+              class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-4 py-3 hover:bg-surface-gray-1 lg:grid-cols-[auto_12rem_minmax(0,1fr)_9rem_6rem]"
               :to="`/deals/${message.deal_id}`"
             >
               <Avatar :label="message.sender ?? words(message.sender_role)" size="lg" />
-              <span class="hidden min-w-0 flex-col gap-0.5 md:flex">
+              <span class="hidden min-w-0 flex-col gap-0.5 lg:flex">
                 <span class="truncate text-base font-medium text-ink-gray-9">
                   {{ message.sender ?? `${words(message.sender_role)} reply` }}
                 </span>
@@ -104,7 +104,7 @@ function simulate(email: Pick<EmailScenario, "sender" | "subject" | "body">) {
               <span>
                 <StateBadge v-if="deals.get(message.deal_id)" :state="deals.get(message.deal_id)!.state" />
               </span>
-              <span class="hidden text-right text-sm text-ink-gray-5 md:block">
+              <span class="hidden text-right text-sm text-ink-gray-5 lg:block">
                 {{ ago(message.occurred_at) }}
               </span>
             </RouterLink>
