@@ -64,3 +64,9 @@ exists. FastAPI then serves `dist/` from the same origin as the API.
 - Deals have no title. The app shows the subject of the first email.
 - Scripted mode matches the fixture bodies exactly. `src/lib/scenarios.ts` holds copies.
   Update them if `backend/fixtures` changes.
+- No endpoint reports scripted or live mode. The app reads it from the newest agent run:
+  provider `local-demo` means scripted. Until a job runs, the mode is unknown and the text is neutral.
+- A live backend records provider `injected-adapter` and model `unreported`.
+  Agent activity shows "Live AI · model not reported" until the backend records real names.
+- Reply suggestions come from the deal's approved proposals (`src/lib/replies.ts`).
+  In scripted mode only suggestions that equal a fixture body are shown.

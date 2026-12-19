@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { EMAIL_SCENARIOS, REPLY_SCENARIOS, buildEmail, buildReply } from "../lib/scenarios";
+import { aiModeOf } from "../lib/agent";
+import { suggestReplies } from "../lib/replies";
+import { EMAIL_SCENARIOS, buildEmail, buildReply } from "../lib/scenarios";
 import { ApiClient, ApiError } from "./client";
 import { LIVE_TIMEOUT_MS, connect, liveTarget, settle } from "../test/live";
-import type { DealView } from "./types";
+import type { DealView, Party } from "./types";
 
-/** Runs the real client through full negotiations on a real backend. */
+/** Runs the real client through full negotiations on a real backend, replying only with the suggestions the UI offers. */
 describe.skipIf(!liveTarget)("live workflow", () => {
   it(
     "negotiates from a complete brief to a confirmed deal",
@@ -20,13 +22,16 @@ describe.skipIf(!liveTarget)("live workflow", () => {
       deal = await approve(api, deal);
       expect(deal.state).toBe("AWAITING_CREATOR");
 
-      deal = await answer(api, deal, "creator-raise");
+      expect(keys(deal, "creator")).toEqual(["accept", "raise", "decline"]);
+      deal = await answer(api, deal, "creator", "raise");
       deal = await approve(api, deal);
       expect(deal.state).toBe("AWAITING_BRAND");
 
-      deal = await answer(api, deal, "brand-accept-6500");
+      expect(keys(deal, "brand")).toEqual(["approve", "hold"]);
+      deal = await answer(api, deal, "brand", "approve");
       deal = await approve(api, deal);
-      deal = await answer(api, deal, "creator-accept-6500");
+      expect(keys(deal, "creator")).toEqual(["accept", "decline"]);
+      deal = await answer(api, deal, "creator", "accept");
       expect(pending(deal).proposal.action).toBe("confirm");
       deal = await approve(api, deal);
 
@@ -42,7 +47,9 @@ describe.skipIf(!liveTarget)("live workflow", () => {
     "recovers a stalled deal and rejects a clarification",
     async () => {
       const api = await connect();
-      let deal = await settle(api, await api.ingest(buildEmail(scenario(EMAIL_SCENARIOS, "complete"))));
+      const receipt = await api.ingest(buildEmail(scenario(EMAIL_SCENARIOS, "complete")));
+      let deal = await settle(api, receipt);
+      expect(aiModeOf((await api.job(receipt.job_id)).activity)).not.toBe("unknown");
       deal = await approve(api, deal);
 
       deal = await settle(api, await api.recover(deal.id));
@@ -50,6 +57,7 @@ describe.skipIf(!liveTarget)("live workflow", () => {
       expect(pending(deal).proposal.action).toBe("follow_up");
       deal = await approve(api, deal);
       expect(deal).toMatchObject({ state: "AWAITING_CREATOR", stalled_at: null });
+      expect(keys(deal, "creator")).toEqual(["accept", "raise", "decline"]);
 
       let vague = await settle(api, await api.ingest(buildEmail(scenario(EMAIL_SCENARIOS, "incomplete"))));
       expect(pending(vague).proposal.action).toBe("clarify");
@@ -66,9 +74,13 @@ async function approve(api: ApiClient, deal: DealView) {
   return api.deal(deal.id);
 }
 
-async function answer(api: ApiClient, deal: DealView, key: string) {
-  const reply = scenario(REPLY_SCENARIOS, key);
-  return settle(api, await api.reply(deal.id, buildReply(reply.role, reply.body)));
+async function answer(api: ApiClient, deal: DealView, role: Party, key: string) {
+  const reply = scenario(suggestReplies(deal, role), key);
+  return settle(api, await api.reply(deal.id, buildReply(role, reply.body)));
+}
+
+function keys(deal: DealView, role: Party) {
+  return suggestReplies(deal, role).map((reply) => reply.key);
 }
 
 async function expectStale(api: ApiClient, deal: DealView) {
