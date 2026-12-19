@@ -19,6 +19,6 @@ COPY backend/fixtures backend/fixtures
 COPY migrations migrations
 COPY alembic.ini .
 COPY --from=ui /out/ /srv/static/
-USER 10001:10001
+USER 10001:1000
 EXPOSE 8000
 CMD ["sh", "-c", "exec python -m uvicorn app.main:app --host 0.0.0.0 --port \"${PORT}\""]
