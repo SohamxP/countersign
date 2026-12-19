@@ -27,15 +27,15 @@ def install():
     fields = []
     for key, label in FIELDS.items():
         fields.append(
-            dict(
-                fieldname=PREFIX + key,
-                label="DealPilot " + label,
-                fieldtype="Int" if key == "version" else "Data",
-                insert_after=fields[-1]["fieldname"] if fields else "status",
-                read_only=1,
-                no_copy=1,
-                unique=int(key == "id"),
-            )
+            {
+                "fieldname": PREFIX + key,
+                "label": "DealPilot " + label,
+                "fieldtype": "Int" if key == "version" else "Data",
+                "insert_after": fields[-1]["fieldname"] if fields else "status",
+                "read_only": 1,
+                "no_copy": 1,
+                "unique": int(key == "id"),
+            }
         )
     create_custom_fields({DT: fields})
 
@@ -86,20 +86,20 @@ def snapshot(data, activity):
         "PENDING_APPROVAL",
     ):
         stage = "Negotiation"
-    fields = dict(
-        id=data["id"],
-        creator=data["creator_id"],
-        state=state,
-        version=data["state_version"],
-        gross=offer["amount"] if offer else terms.get("budget"),
-        currency=offer["currency"] if offer else terms.get("currency"),
-        offer=f"v{offer['version']} {offer['amount']} {offer['currency']} ({offer['status']})"
+    fields = {
+        "id": data["id"],
+        "creator": data["creator_id"],
+        "state": state,
+        "version": data["state_version"],
+        "gross": offer["amount"] if offer else terms.get("budget"),
+        "currency": offer["currency"] if offer else terms.get("currency"),
+        "offer": f"v{offer['version']} {offer['amount']} {offer['currency']} ({offer['status']})"
         if offer
         else None,
-        approval=action["status"] if action else None,
-        stalled_at=data["stalled_at"],
-        activity=activity,
-    )
+        "approval": action["status"] if action else None,
+        "stalled_at": data["stalled_at"],
+        "activity": activity,
+    }
     return {"status": stage, **{PREFIX + k: v for k, v in fields.items()}}
 
 

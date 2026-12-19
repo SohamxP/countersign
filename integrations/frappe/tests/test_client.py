@@ -1,7 +1,8 @@
 import json
 from unittest.mock import Mock
+
 import pytest
-from dealpilot_bridge.client import Client, BridgeError
+from dealpilot_bridge.client import BridgeError, Client
 
 
 def response(data, status=200):

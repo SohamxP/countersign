@@ -42,9 +42,10 @@ def rpc(fn):
             return fn(client, *args, **kwargs)
         except BridgeError as error:
             message = str(error)
-        except Exception:
+        except Exception:  # noqa: BLE001 - never expose Frappe or transport details
             message = "Bridge request failed. Refresh before repeating a change."
         frappe.db.rollback()
+        frappe.clear_messages()
         frappe.local.response.http_status_code = (
             403 if message == "DealPilot access denied" else 400
         )
