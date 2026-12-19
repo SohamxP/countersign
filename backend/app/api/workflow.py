@@ -1,0 +1,355 @@
+"""Isolated synthetic sessions. A bearer token grants manager access to one demo."""
+
+import hashlib
+import secrets
+from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_session
+from app.engines.matching import Candidate, Match, rank_creators
+from app.models import (
+    creators,
+    deals,
+    jobs,
+    messages,
+    offers,
+    pending_actions,
+    workspaces,
+)
+from app.orchestration.demo import campaign, candidates, review
+from app.orchestration.store import fetch, scoped, transition
+from app.schemas.contracts import (
+    IncomingEmail,
+    IngestAccepted,
+    JobStatus,
+    Proposal,
+    State,
+)
+from app.schemas.workflow import (
+    Action,
+    Approval,
+    Dashboard,
+    DealSummary,
+    DealView,
+    Decision,
+    DemoSession,
+    InboxMessage,
+    Message,
+    Reply,
+)
+from app.seed import seed
+from app.workers.queue import TASK
+
+router = APIRouter(tags=["Simulated workflow"])
+Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+def require_demo(request: Request):
+    if not request.app.state.settings.demo_mode:
+        raise HTTPException(404, "Demo disabled")
+
+
+def workspace_id(token):
+    return "demo-" + hashlib.sha256(token.encode()).hexdigest()
+
+
+@router.post("/demo/sessions", status_code=201)
+async def start(request: Request, session: Session, response: Response) -> DemoSession:
+    require_demo(request)
+    token = secrets.token_urlsafe(32)
+    async with session.begin():
+        await session.run_sync(seed, workspace_id(token))
+    response.headers["Cache-Control"] = "no-store"
+    return DemoSession(access_token=token)
+
+
+@dataclass
+class Scope:
+    db: AsyncSession
+    workspace: str
+
+    async def get(self, table, key, *, lock=False):
+        query = scoped(table, self.workspace).where(table.c.id == key)
+        row = await fetch(self.db, query.with_for_update() if lock else query)
+        if row is None:
+            raise HTTPException(404, "Resource not found")
+        return row
+
+
+async def authorize(
+    request: Request,
+    session: Session,
+    auth: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())],
+):
+    require_demo(request)
+    workspace = workspace_id(auth.credentials)
+    async with session.begin():
+        if not await session.scalar(
+            select(workspaces.c.is_demo).where(workspaces.c.id == workspace)
+        ):
+            raise HTTPException(401, "Invalid demo session")
+        yield Scope(session, workspace)
+
+
+Demo = Annotated[Scope, Depends(authorize, scope="function")]
+
+
+async def enqueue(scope, event, deal_id=None):
+    db, ws = scope.db, scope.workspace
+    # Serialize deduplication within one demo, including simultaneous first deliveries.
+    await db.execute(
+        select(workspaces.c.id).where(workspaces.c.id == ws).with_for_update()
+    )
+    if event.event_id.startswith("simulated:"):
+        raise HTTPException(422, "Reserved event identifier")
+    prior = await fetch(
+        db, scoped(messages, ws).where(messages.c.event_id == event.event_id)
+    )
+    email = isinstance(event, IncomingEmail)
+    sender = "brand" if email else event.sender_role
+    address, subject = (event.sender, event.subject) if email else (None, None)
+    if prior:
+        if (
+            prior.sender,
+            prior.subject,
+            prior.sender_role,
+            prior.content,
+            prior.occurred_at,
+        ) != (address, subject, sender, event.body, event.received_at) or (
+            not email and deal_id != prior.deal_id
+        ):
+            raise HTTPException(409, "Event identifier already used")
+        job = await fetch(
+            db, scoped(jobs, ws).where(jobs.c.idempotency_key == prior.id)
+        )
+        return IngestAccepted(job_id=job.id, deal_id=job.deal_id, status="queued")
+    if email:
+        row = await fetch(db, deals.insert().values(workspace_id=ws).returning(deals))
+    else:
+        row = await scope.get(deals, deal_id, lock=True)
+        if row.state != f"AWAITING_{sender.upper()}":
+            raise HTTPException(409, "Unexpected sender or deal state")
+        row = await transition(db, row, "NEGOTIATING")
+    message_id = await db.scalar(
+        messages.insert()
+        .values(
+            workspace_id=ws,
+            deal_id=row.id,
+            event_id=event.event_id,
+            sender_role=sender,
+            direction="incoming",
+            sender=address,
+            subject=subject,
+            content=event.body,
+            occurred_at=event.received_at,
+        )
+        .returning(messages.c.id)
+    )
+    job_id = await db.scalar(
+        jobs.insert()
+        .values(
+            workspace_id=ws,
+            deal_id=row.id,
+            task=TASK,
+            payload={"version": row.state_version, "message_id": message_id},
+            idempotency_key=message_id,
+        )
+        .returning(jobs.c.id)
+    )
+    return IngestAccepted(job_id=job_id, deal_id=row.id, status="queued")
+
+
+@router.post("/inbox/ingest", status_code=202)
+async def ingest(event: IncomingEmail, scope: Demo) -> IngestAccepted:
+    return await enqueue(scope, event)
+
+
+@router.post("/deals/{deal_id}/reply", status_code=202)
+async def reply(deal_id: str, event: Reply, scope: Demo) -> IngestAccepted:
+    return await enqueue(scope, event, deal_id)
+
+
+@router.get("/jobs/{job_id}")
+async def poll(job_id: str, scope: Demo) -> JobStatus:
+    job = await scope.get(jobs, job_id)
+    return JobStatus(job_id=job.id, deal_id=job.deal_id, status=job.status)
+
+
+@router.get("/deals/{deal_id}/matches")
+async def matches(deal_id: str, scope: Demo) -> list[Match]:
+    row = await scope.get(deals, deal_id)
+    if not row.brand_id:
+        return []
+    return rank_creators(campaign(row), await candidates(scope.db, scope.workspace))
+
+
+def project(model, row):
+    return model.model_validate({key: row[key] for key in model.model_fields})
+
+
+@router.get("/deals/{deal_id}")
+async def detail(deal_id: str, scope: Demo) -> DealView:
+    row = await scope.get(deals, deal_id, lock=True)
+
+    async def related(table, model):
+        query = (
+            scoped(table, scope.workspace)
+            .where(table.c.deal_id == deal_id)
+            .order_by(table.c.created_at)
+        )
+        return [
+            project(model, item) for item in (await scope.db.execute(query)).mappings()
+        ]
+
+    return DealView(
+        id=row.id,
+        state=row.state,
+        state_version=row.state_version,
+        creator_id=row.creator_id,
+        campaign_terms=row.campaign_terms or {},
+        messages=await related(messages, Message),
+        actions=await related(pending_actions, Action),
+    )
+
+
+async def decide(scope, action_id, decision):
+    db, ws = scope.db, scope.workspace
+    action = await scope.get(pending_actions, action_id, lock=True)
+    row = await scope.get(deals, action.deal_id, lock=True)
+    if (
+        action.status != "pending"
+        or row.state != "PENDING_APPROVAL"
+        or action.deal_version != row.state_version
+        or decision.state_version != row.state_version
+    ):
+        raise HTTPException(409, "Stale or already reviewed action")
+    proposal = Proposal.model_validate(action.proposal)
+    approved = isinstance(decision, Approval)
+    target = "REJECTED"
+    if approved:
+        if decision.edited_draft:
+            proposal = proposal.model_copy(
+                update={"draft_message": decision.edited_draft}
+            )
+        result = await review(db, row, proposal, action.deal_version)
+        if not result.ready_for_review:
+            raise HTTPException(409, detail=list(result.blockers))
+        target = "AWAITING_" + proposal.recipient.upper()
+        await db.execute(
+            messages.insert().values(
+                workspace_id=ws,
+                deal_id=row.id,
+                event_id="simulated:" + action.id,
+                sender_role="manager",
+                direction="outgoing",
+                content=proposal.draft_message,
+                occurred_at=func.now(),
+                simulated=True,
+            )
+        )
+    else:
+        await db.execute(
+            offers.update()
+            .where(
+                offers.c.workspace_id == ws,
+                offers.c.deal_id == row.id,
+                offers.c.version == action.deal_version,
+            )
+            .values(status="rejected")
+        )
+    await transition(db, row, target)
+    updated = await fetch(
+        db,
+        pending_actions.update()
+        .where(pending_actions.c.workspace_id == ws, pending_actions.c.id == action_id)
+        .values(
+            status="approved" if approved else "rejected",
+            reviewer_id="manager",
+            reviewed_at=func.now(),
+            review_notes=decision.notes,
+            draft=proposal.draft_message,
+            proposal=proposal.model_dump(mode="json"),
+        )
+        .returning(pending_actions),
+    )
+    return project(Action, updated)
+
+
+@router.post("/actions/{action_id}/approve")
+async def approve(action_id: str, decision: Approval, scope: Demo) -> Action:
+    return await decide(scope, action_id, decision)
+
+
+@router.post("/actions/{action_id}/reject")
+async def reject(action_id: str, decision: Decision, scope: Demo) -> Action:
+    return await decide(scope, action_id, decision)
+
+
+Limit = Annotated[int, Query(ge=1, le=100)]
+Offset = Annotated[int, Query(ge=0)]
+
+
+@router.get("/deals")
+async def list_deals(
+    scope: Demo, state: State | None = None, limit: Limit = 25, offset: Offset = 0
+) -> list[DealSummary]:
+    query = scoped(deals, scope.workspace)
+    if state:
+        query = query.where(deals.c.state == state)
+    query = (
+        query.order_by(deals.c.last_activity.desc(), deals.c.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        project(DealSummary, row) for row in (await scope.db.execute(query)).mappings()
+    ]
+
+
+@router.get("/messages")
+async def inbox(
+    scope: Demo, limit: Limit = 25, offset: Offset = 0
+) -> list[InboxMessage]:
+    query = (
+        scoped(messages, scope.workspace)
+        .where(messages.c.direction == "incoming")
+        .order_by(messages.c.occurred_at.desc(), messages.c.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        project(InboxMessage, row) for row in (await scope.db.execute(query)).mappings()
+    ]
+
+
+@router.get("/creators")
+async def directory(scope: Demo) -> list[Candidate]:
+    return await candidates(scope.db, scope.workspace)
+
+
+@router.get("/dashboard")
+async def dashboard(scope: Demo) -> Dashboard:
+    def count(table, *filters):
+        return (
+            select(func.count())
+            .select_from(table)
+            .where(table.c.workspace_id == scope.workspace, *filters)
+            .scalar_subquery()
+        )
+
+    totals = await fetch(
+        scope.db,
+        select(
+            count(deals).label("deals"),
+            count(creators).label("creators"),
+            count(pending_actions, pending_actions.c.status == "pending").label(
+                "pending_actions"
+            ),
+        ),
+    )
+    return Dashboard.model_validate(totals)

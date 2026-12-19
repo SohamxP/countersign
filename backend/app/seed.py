@@ -29,6 +29,8 @@ def seed(connection, workspace="demo"):
         name="Demo Creator",
         niche="fitness",
         platforms=["Instagram"],
+        availability={"available": True},
+        exclusivity={"blocked_brands": [], "max_exclusivity_days": 0},
         minimum_net=Decimal("4500.00"),
         currency="USD",
     )

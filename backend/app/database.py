@@ -1,10 +1,12 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import Settings
+from app.workers.queue import worker
 
 
 @asynccontextmanager
@@ -23,14 +25,23 @@ async def lifespan(app: FastAPI):
         connect_args={"connect_timeout": 5},
     )
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    task = (
+        asyncio.create_task(worker(app.state.sessions))
+        if settings.demo_mode and settings.demo_worker
+        else None
+    )
     try:
         yield
     finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
         await engine.dispose()
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
     if request.app.state.sessions is None:
-        raise RuntimeError("Database is not configured")
+        raise HTTPException(503, "Database unavailable")
     async with request.app.state.sessions() as session:
         yield session  # Callers explicitly scope writes with session.begin().

@@ -1,0 +1,18 @@
+"""Only transitions implemented by the simulated workflow are enabled."""
+
+from app.schemas.contracts import State
+
+TRANSITIONS = {
+    "RECEIVED": {"QUALIFIED", "CLARIFICATION_REQUIRED"},
+    "QUALIFIED": {"CREATOR_MATCHED", "PENDING_APPROVAL", "CLARIFICATION_REQUIRED"},
+    "CREATOR_MATCHED": {"PENDING_APPROVAL", "CLARIFICATION_REQUIRED"},
+    "PENDING_APPROVAL": {"AWAITING_CREATOR", "AWAITING_BRAND", "REJECTED"},
+    "AWAITING_CREATOR": {"NEGOTIATING"},
+    "AWAITING_BRAND": {"NEGOTIATING"},
+    "NEGOTIATING": {"PENDING_APPROVAL", "CLARIFICATION_REQUIRED"},
+}
+
+
+def check_transition(current: State, target: State) -> None:
+    if target not in TRANSITIONS.get(current, ()):
+        raise ValueError(f"Invalid transition {current} -> {target}")

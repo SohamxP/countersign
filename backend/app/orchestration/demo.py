@@ -1,0 +1,185 @@
+"""Scripted fixture adapter. No inference, parsing of arbitrary text, or external I/O."""
+
+import json
+from pathlib import Path
+
+from app.engines.matching import Candidate, Deal, rank_creators
+from app.engines.policy import ReviewContext, validate_proposed_action
+from app.models import creators, messages, offers, pending_actions
+from app.orchestration.store import fetch, scoped, transition
+from app.schemas.contracts import CampaignTerms, Proposal
+
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
+
+
+def body(name):
+    return json.loads((FIXTURES / f"{name}.json").read_text())["body"]
+
+
+COMPLETE = body("CompleteEmail")
+INCOMPLETE = body("IncomingEmail")
+OBJECTION = body("CreatorReply")
+
+
+def campaign(row):
+    return Deal(
+        terms=CampaignTerms.model_validate(row.campaign_terms or {}),
+        commission_rate="0.20",
+        platform="Instagram",
+        niche="fitness",
+        brand_id=row.brand_id,
+    )
+
+
+async def candidates(session, workspace):
+    rows = (
+        await session.execute(
+            scoped(creators, workspace)
+            .order_by(creators.c.id)
+            .with_for_update(read=True)
+        )
+    ).mappings()
+    return [
+        Candidate(
+            creator_id=c.id,
+            niche=c.niche,
+            platforms=c.platforms,
+            currency=c.currency,
+            minimum_net=c.minimum_net,
+            engagement=c.engagement,
+            available=(c.availability or {}).get("available"),
+            available_from=(c.availability or {}).get("available_from"),
+            blocked_brands=(c.exclusivity or {}).get("blocked_brands"),
+            max_exclusivity_days=(c.exclusivity or {}).get("max_exclusivity_days"),
+        )
+        for c in rows
+    ]
+
+
+async def review(session, row, proposal, version):
+    profiles = await candidates(session, row.workspace_id)
+    selected = next((c for c in profiles if c.creator_id == row.creator_id), None)
+    context = ReviewContext(
+        deal=campaign(row),
+        creator=selected,
+        state=row.state,
+        state_version=row.state_version,
+        permitted_recipients=("brand", "creator"),
+    )
+    return validate_proposed_action(proposal, context, expected_version=version)
+
+
+async def process(session, job, row):
+    message = await fetch(
+        session,
+        scoped(messages, row.workspace_id).where(
+            messages.c.deal_id == row.id, messages.c.id == job.payload["message_id"]
+        ),
+    )
+    proposal = None
+    if row.state == "RECEIVED" and message.content in (COMPLETE, INCOMPLETE):
+        if message.content == COMPLETE:
+            terms = CampaignTerms(
+                budget=6000,
+                currency="USD",
+                deliverables=["Two Instagram Reels"],
+                deadline="2030-06-01T00:00:00Z",
+                payment_terms="Net 30",
+                usage_rights="Organic only",
+                exclusivity_days=0,
+            )
+        else:
+            terms = CampaignTerms(
+                budget=5000, deliverables=["Two Reels", "Three Stories"]
+            )
+        row = await transition(
+            session,
+            row,
+            "QUALIFIED",
+            brand_id="fitness",
+            budget=terms.budget,
+            currency=terms.currency,
+            campaign_terms=terms.model_dump(mode="json"),
+            provenance={
+                "source_event_id": message.event_id,
+                "adapter": "scripted_demo",
+            },
+        )
+        if message.content == INCOMPLETE:
+            proposal = Proposal(
+                action="clarify",
+                recipient="brand",
+                requires_approval=True,
+                reason="Campaign terms are incomplete.",
+                draft_message="Could you confirm currency, deadline, payment, usage rights and exclusivity?",
+            )
+        else:
+            ranked = rank_creators(
+                campaign(row), await candidates(session, row.workspace_id)
+            )
+            eligible = next(
+                (
+                    m
+                    for m in ranked
+                    if not m.clarification and m.financial.status == "feasible"
+                ),
+                None,
+            )
+            if eligible:
+                row = await transition(
+                    session, row, "CREATOR_MATCHED", creator_id=eligible.creator_id
+                )
+                proposal = Proposal(
+                    action="pitch",
+                    recipient="creator",
+                    requires_approval=True,
+                    proposed_budget=terms.budget,
+                    currency=terms.currency,
+                    reason="Matched the scripted fitness campaign within budget.",
+                    draft_message="Interested in two Instagram Reels for USD 6000 gross (USD 4800 net)?",
+                )
+    elif (
+        row.state == "NEGOTIATING"
+        and message.sender_role == "creator"
+        and message.content == OBJECTION
+    ):
+        proposal = Proposal(
+            action="counteroffer",
+            recipient="brand",
+            requires_approval=True,
+            proposed_budget=6500,
+            currency="USD",
+            reason="Creator requested a higher gross fee.",
+            draft_message="Could you increase the gross budget to USD 6500?",
+        )
+    if (
+        not proposal
+        or not (
+            await review(session, row, proposal, row.state_version)
+        ).ready_for_review
+    ):
+        await transition(session, row, "CLARIFICATION_REQUIRED")
+        return
+    row = await transition(session, row, "PENDING_APPROVAL")
+    await session.execute(
+        pending_actions.insert().values(
+            workspace_id=row.workspace_id,
+            deal_id=row.id,
+            action=proposal.action,
+            proposal=proposal.model_dump(mode="json"),
+            draft=proposal.draft_message,
+            deal_version=row.state_version,
+        )
+    )
+    if proposal.proposed_budget is not None:
+        await session.execute(
+            offers.insert().values(
+                workspace_id=row.workspace_id,
+                deal_id=row.id,
+                version=row.state_version,
+                status="proposed",
+                amount=proposal.proposed_budget,
+                currency=proposal.currency,
+                terms={**row.campaign_terms, "budget": str(proposal.proposed_budget)},
+            )
+        )

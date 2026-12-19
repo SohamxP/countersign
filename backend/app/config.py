@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     database_url: SecretStr = SecretStr("")
     demo_mode: bool = True
+    demo_worker: bool = True
     zero_cost_mode: bool = True
     max_concurrent_llm_requests: PositiveInt = 2
 
