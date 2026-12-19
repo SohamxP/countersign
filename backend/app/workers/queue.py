@@ -1,4 +1,4 @@
-"""Short PostgreSQL leases for local scripted jobs only."""
+"""Short PostgreSQL leases for isolated synthetic demo jobs."""
 
 import asyncio
 import logging
@@ -54,16 +54,22 @@ async def claim(sessions):
 
 
 async def finish(sessions, claim_row, gateway=None, message_gateway=None):
-    scripted = (claim_row.payload or {}).get("kind") in {"recover", "negotiate"}
-    injected = message_gateway is not None and not scripted
+    proposal_only = (claim_row.payload or {}).get("kind") in {"recover", "negotiate"}
+    injected = message_gateway is not None and not proposal_only
+    proposal_gateway = message_gateway if message_gateway is not None else gateway
+    uses_adapter = message_gateway is not None or (
+        proposal_only
+        and proposal_gateway is not None
+        and type(proposal_gateway.adapter) is not ScriptedProposals
+    )
     started = monotonic()
     proposal = None
     prepared = None
     tools = ()
-    if scripted and claim_row.attempts <= MAX_ATTEMPTS:
+    if proposal_only and claim_row.attempts <= MAX_ATTEMPTS:
         try:
             result = await dispatch(
-                sessions, claim_row, gateway or Gateway(ScriptedProposals())
+                sessions, claim_row, proposal_gateway or Gateway(ScriptedProposals())
             )
             if result:
                 proposal, tools = result
@@ -107,7 +113,7 @@ async def finish(sessions, claim_row, gateway=None, message_gateway=None):
         else:
             try:
                 async with session.begin_nested():
-                    if scripted:
+                    if proposal_only:
                         if not proposal:
                             raise ValueError("No proposal available")
                         await stage(session, row, proposal)
@@ -129,8 +135,8 @@ async def finish(sessions, claim_row, gateway=None, message_gateway=None):
                 workspace_id=job.workspace_id,
                 deal_id=job.deal_id,
                 task=task,
-                provider="injected-adapter" if injected else "local-demo",
-                model="unreported" if injected else "scripted",
+                provider="injected-adapter" if uses_adapter else "local-demo",
+                model="unreported" if uses_adapter else "scripted",
                 latency_ms=round((monotonic() - started) * 1000),
                 tools=list(tools),
                 outcome=status,
@@ -164,17 +170,24 @@ async def run_one(sessions, gateway=None, message_gateway=None):
     return job is not None
 
 
-async def worker(sessions, idle_hours, concurrency):
-    gateway = Gateway(ScriptedProposals(), concurrency)
+async def worker(sessions, idle_hours, concurrency, adapter=None):
+    # All live calls (including recovery) share one semaphore.
+    gateway = Gateway(
+        adapter if adapter is not None else ScriptedProposals(), concurrency
+    )
+    message_gateway = gateway if adapter is not None else None
     # Leave one of the three database connections available for API requests.
     async with asyncio.TaskGroup() as group:
         for index in range(min(2, concurrency)):
             group.create_task(
-                consume(sessions, gateway, idle_hours if index == 0 else None)
+                consume(
+                    sessions, gateway, idle_hours if index == 0 else None,
+                    message_gateway,
+                )
             )
 
 
-async def consume(sessions, gateway, idle_hours):
+async def consume(sessions, gateway, idle_hours, message_gateway=None):
     loop = asyncio.get_running_loop()
     next_scan = 0
     while True:
@@ -182,7 +195,7 @@ async def consume(sessions, gateway, idle_hours):
             if idle_hours is not None and loop.time() >= next_scan:
                 await scan_due(sessions, idle_hours)
                 next_scan = loop.time() + 60
-            if not await run_one(sessions, gateway):
+            if not await run_one(sessions, gateway, message_gateway):
                 await asyncio.sleep(0.5)
         except (SQLAlchemyError, OSError):
             log.warning("Demo queue unavailable")

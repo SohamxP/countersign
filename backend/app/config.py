@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
@@ -13,6 +15,8 @@ class Settings(BaseSettings):
     demo_worker: bool = True
     recovery_idle_hours: PositiveInt = 48
     zero_cost_mode: bool = True
+    ai_mode: Literal["scripted", "live"] = "scripted"
+    ai_adapter_factory: str = ""
     max_concurrent_llm_requests: PositiveInt = 2
 
     def postgres_url(self) -> URL:

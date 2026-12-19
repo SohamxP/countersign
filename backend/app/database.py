@@ -6,12 +6,14 @@ from fastapi import FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import Settings
+from app.orchestration.startup import load_live_adapter
 from app.workers.queue import worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings: Settings = app.state.settings
+    adapter = load_live_adapter(settings)
     if not settings.database_url.get_secret_value():
         app.state.sessions = None
         yield
@@ -31,6 +33,7 @@ async def lifespan(app: FastAPI):
                 app.state.sessions,
                 settings.recovery_idle_hours,
                 settings.max_concurrent_llm_requests,
+                adapter,
             )
         )
         if settings.demo_mode and settings.demo_worker
