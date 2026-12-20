@@ -29,6 +29,18 @@ Use the demo key provided separately. The workspace label shows the configured m
 
 The optional [Frappe CRM bridge](integrations/frappe/README.md) runs separately. The hosted app uses Frappe UI without running a CRM server.
 
+## Local Frappe CRM email integration
+
+A received email in the configured account becomes a Frappe Communication. The bridge submits its text to DealPilot, waits for the worker, then links the Communication to a CRM Deal. The manager reviews drafts in the portal and selects **Sync from DealPilot** to refresh the CRM stage, approval status and budget snapshot. A proposed amount can differ from the authorized budget. Only a confirmed offer moves a confirmed deal to **Won**.
+
+1. Start the [scripted backend and Vue client](#local-setup). Use synthetic mail only. Follow the [Frappe v15 installation](integrations/frappe/README.md#local-installation) on a disposable site. For an existing installation, run `bench --site crm.localhost migrate`.
+2. Set `DEALPILOT_URL=http://127.0.0.1:8000` and `DEALPILOT_PORTAL_URL=http://localhost:5173` in the Bench process environment. Restart Bench. Configure the [loopback test mailbox and manager](integrations/frappe/README.md#inbound-email-and-portal-review) with outgoing mail disabled.
+3. Send the default synthetic brief and run `bench --site crm.localhost execute dealpilot_bridge.inbox.pull`. As the configured manager, open the linked deal, choose **Review in DealPilot** and confirm the workspace change. Never share the temporary link. It carries a workspace bearer in its fragment, which the portal removes before prompting.
+
+**Verified locally.** With a simulated Frappe interface and real FastAPI and PostgreSQL, replaying the same email produced one linked deal at USD 6,000 pending approval. The manager could request its portal link. A second workspace was denied. The bridge suite covers approval and confirmed snapshot updates with mocked services. The new mail fetch and buttons have not been verified end to end in a running Frappe browser session.
+
+**Limits.** This integration is local only and absent from Render. Scripted mode recognizes fixture bodies. Other text triggers clarification. Duplicate protection depends on a stable Message-ID and unchanged event data. Without Message-ID the bridge uses the Communication name, so separately imported copies can create separate deals. CRM refresh after review is manual.
+
 ## AI workflow
 
 1. **Interpret the email.** The configured adapter extracts terms or identifies missing details. A partial brief leads to a clarification draft.
@@ -70,6 +82,10 @@ Open the URL printed by Vite and leave the local demo key blank. The default pro
 
 ## Release test results
 
+The CRM email review passed **308 automated tests** across backend and AI (252), bridge (23) and frontend (33), plus a separate local HTTP replay check. Vue type checking passed. One opt-in provider test was deselected.
+
+### Original hosted release
+
 **294 tests passed** on [application release eecd258](https://github.com/SohamxP/dealpilot/commit/eecd258ec2e5d985f2e3ee064cdb564e9de0739d).
 
 | Suite | Passed |
@@ -93,7 +109,7 @@ DATABASE_URL=postgresql:///dealpilot_test alembic upgrade head
 | --- | --- |
 | Soham Panchal | Backend and system architecture, database, matching and finance rules, approval workflow, integration and deployment |
 | Soham Pashilkar | AI and agent engineering, model evaluation, provider adapters, prompts, tool selection, email interpretation and recovery |
-| Arya Dharmadhikari | Frontend and product experience, Vue screens, API integration and interactive demo workflow |
+| Arya Dharmadhikari | Frontend and product experience, Vue screens, API integration, CRM inbox ingestion, portal handoff and interactive demo workflow |
 
 <details>
 <summary>Developer reference · database, contracts, API walkthrough and hosting</summary>

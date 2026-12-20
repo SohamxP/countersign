@@ -5,6 +5,22 @@ import { jobStore } from "./jobs/JobStore";
 
 const TOKEN_KEY = "dealpilot.token";
 
+/** Frappe CRM hands over the manager's workspace in the URL fragment. Store it and drop it from the address bar. */
+function adoptHandoff() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (token === null) return;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  if (!["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000",
+        "http://127.0.0.1:8000"].includes(location.origin)) return;
+  if (!/^\/deals\/[A-Za-z0-9_-]{1,128}$/.test(location.pathname) ||
+      !/^[A-Za-z0-9_-]{43}$/.test(token)) return;
+  if (sessionStorage.getItem(TOKEN_KEY) === token) return;
+  if (!window.confirm("Only continue if you opened this deal from your trusted local CRM. Use its workspace in this tab?")) return;
+  jobStore.clear();
+  sessionStorage.setItem(TOKEN_KEY, token);
+}
+adoptHandoff();
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

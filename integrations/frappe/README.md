@@ -1,6 +1,6 @@
 # DealPilot Bridge for Frappe CRM
 
-Frappe CRM → authenticated Frappe POST → FastAPI → PostgreSQL. FastAPI owns negotiation, matching, money, jobs and decisions. CRM owns contacts, organizations, presentation and a refreshable deal snapshot. No inbound webhook, email delivery, background sync or new backend route. Use synthetic data only.
+Frappe CRM → authenticated Frappe POST → FastAPI → PostgreSQL. FastAPI owns negotiation, matching, money, jobs and decisions. CRM owns contacts, organizations, presentation, the inbound mailbox and a refreshable deal snapshot. The Vue portal is where the manager decides. No outgoing email, inbound webhook, background sync or new backend route. Use synthetic data only.
 
 ## Local installation
 
@@ -91,9 +91,47 @@ Prefix every suffix below with `custom_dealpilot_`. Data fields preserve decimal
 
 Native stage is Won for CONFIRMED or COMPLETED with a confirmed offer, Ready to Close for pending confirmation, Negotiation for active negotiation, approval or replies, otherwise Qualification. Group dashboard totals by exact state and currency. Closed and rejected records use the fallback stage because native Lost requires additional CRM data. Native deal_value is independent. Campaign terms, messages and agent activity stay in authenticated views.
 
+### Inbound email and portal review
+
+Optional. An email that arrives in one configured CRM Email Account starts the DealPilot workflow:
+
+1. Frappe fetches the email and saves a Communication.
+2. `dealpilot_bridge.inbox.received` sends the plain-text body to `/api/inbox/ingest` as the inbox user, waits for the job, and syncs a CRM Deal.
+3. The email is linked to that CRM Deal, so it shows in the deal's timeline.
+4. On the CRM Deal, **Review in DealPilot** opens the portal on the same deal and workspace. **Sync from DealPilot** refreshes the snapshot after a decision.
+
+Only a manager with access to the backend deal can request a link. The portal removes the token fragment before asking to use the workspace in this tab. Never share links or log responses. Use a local API on port 8000 (localhost, 127.0.0.1 or dp-api) and a trusted HTTP portal on localhost or 127.0.0.1, port 5173 or 8000. Sign in as the configured inbox manager.
+
+Set these in site config:
+
+```sh
+bench --site crm.localhost set-config mute_emails 1
+bench --site crm.localhost set-config dealpilot_inbox "DealPilot Inbox"
+bench --site crm.localhost set-config dealpilot_inbox_user Administrator  # optional, the default
+```
+
+Set `DEALPILOT_PORTAL_URL` in the Frappe server environment, for example `http://localhost:5173` for the Vite dev server. Without it the portal link uses `DEALPILOT_URL` if that is a permitted loopback portal serving the Vue app.
+
+For a local test mailbox with no external account, run `tools/local_mail.py`. It accepts SMTP on 127.0.0.1:2525 and serves the same messages over POP3 on 127.0.0.1:2110. Messages stay in memory.
+
+```sh
+env/bin/python apps/dealpilot_bridge/tools/local_mail.py serve
+```
+
+Create an Email Account named `DealPilot Inbox` with POP3, server `127.0.0.1`, port `2110`, no SSL, incoming enabled and outgoing disabled. Any password works. Then send a brand email and fetch it:
+
+```sh
+python3 apps/dealpilot_bridge/tools/local_mail.py send --sender "PulseFit <partnerships@example.test>" --subject "Fitness campaign"
+bench --site crm.localhost execute dealpilot_bridge.inbox.pull
+```
+
+In scripted mode the backend recognizes only the fixture bodies. The default `--body` is the CompleteEmail fixture. Other text gets a clarification request. If the ingest fails, the email is kept and an Error Log records the cause.
+
+A bench with `maintenance_mode` set in common site config refuses every write from the web. Set `maintenance_mode 0` for the demo site.
+
 ### Access and limits
 
-Sales User, Sales Manager or System Manager with CRM Deal write access required. Creation also requires create access. Only managers can decide. Use a manager account throughout a complete demo. Each site, origin and Frappe user has a separate encrypted bearer in Frappe's password store. There is no cross-user approval delegation or session reset UI. Protect the site's encryption key. Keep the origin fixed per site. Linked records are owner-filtered through Frappe document and list hooks. Trusted administrators, raw SQL reports and custom sharing rules need separate review before multi-tenant use.
+Sales User, Sales Manager or System Manager with CRM Deal write access required. Creation also requires create access. Only managers can decide or request portal links. Use a manager account throughout a complete demo. Each site, origin and Frappe user has a separate encrypted bearer in Frappe's password store. There is no cross-user approval delegation or session reset UI. Protect the site's encryption key. Keep the origin fixed per site. Linked records are owner-filtered through Frappe document and list hooks. Trusted administrators, raw SQL reports and custom sharing rules need separate review before multi-tenant use.
 
 Reads get one retry on transport failure or transient gateway errors. Socket timeout is 12 seconds per attempt. POSTs are never retried automatically. After an uncertain outcome refresh before deciding again. A sync failure cannot roll back a backend decision. Ordinary linked stage and snapshot edits are blocked and never trigger a FastAPI transition.
 

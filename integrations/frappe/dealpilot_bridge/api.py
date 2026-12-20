@@ -3,13 +3,14 @@
 import hashlib
 import json
 import os
+import re
 from functools import wraps
 
 import frappe
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from . import crm
-from .client import BridgeError, Client
+from .client import BridgeError, Client, identifier
 
 MANAGERS = {"System Manager", "Sales Manager"}
 STORE = "DealPilot Session"
@@ -22,7 +23,7 @@ def rpc(fn):
             user = frappe.session.user
             roles = (
                 MANAGERS
-                if fn.__name__ in ("approve", "reject")
+                if fn.__name__ in ("approve", "reject", "portal_link")
                 else MANAGERS | {"Sales User"}
             )
             if (
@@ -31,12 +32,7 @@ def rpc(fn):
                 or not frappe.has_permission(crm.DT, "write")
             ):
                 raise BridgeError("DealPilot access denied")
-            origin = os.environ["DEALPILOT_URL"].rstrip("/")
-            creation = frappe.db.get_value("User", user, "creation", for_update=True)
-            slot = hashlib.sha256(f"{origin}|{user}|{creation}".encode()).hexdigest()
-            client = Client(
-                origin, get_decrypted_password(STORE, slot, raise_exception=False)
-            )
+            client, slot = client_for(user)
             if fn.__name__ == "start_session":
                 return fn(client, slot)
             return fn(client, *args, **kwargs)
@@ -54,13 +50,52 @@ def rpc(fn):
     return frappe.whitelist(methods=["POST"])(dispatch)
 
 
-@rpc
-def start_session(client, slot):
+def client_for(user):
+    origin = os.environ["DEALPILOT_URL"].rstrip("/")
+    creation = frappe.db.get_value("User", user, "creation", for_update=True)
+    slot = hashlib.sha256(f"{origin}|{user}|{creation}".encode()).hexdigest()
+    return Client(
+        origin, get_decrypted_password(STORE, slot, raise_exception=False)
+    ), slot
+
+
+def ensure_session(client, slot):
     if not client.token:
         set_encrypted_password(
             STORE, slot, client.start(os.environ.get("DEALPILOT_DEMO_KEY"))
         )
+
+
+@rpc
+def start_session(client, slot):
+    ensure_session(client, slot)
     return {"ready": True}
+
+
+def require_local_api():
+    if os.environ["DEALPILOT_URL"].rstrip("/") not in {
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://dp-api:8000",
+    }:
+        raise BridgeError("Local DealPilot API required")
+
+
+@rpc
+def portal_link(client, deal_id):
+    """Hand the manager's workspace to the portal in a URL fragment, never a query."""
+    require_local_api()
+    if not client.token:
+        raise BridgeError("Start a DealPilot session first")
+    portal = os.environ.get("DEALPILOT_PORTAL_URL", os.environ["DEALPILOT_URL"]).rstrip(
+        "/"
+    )
+    if not re.fullmatch(r"http://(?:localhost|127[.]0[.]0[.]1):(?:5173|8000)", portal):
+        raise BridgeError("Local DealPilot portal required")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", client.token):
+        raise BridgeError("Invalid demo session")
+    client.deal(identifier(deal_id))  # enforce backend workspace ownership
+    return {"url": f"{portal}/deals/{deal_id}#token={client.token}"}
 
 
 def parse(event):
