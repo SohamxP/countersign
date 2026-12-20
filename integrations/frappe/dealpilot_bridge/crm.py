@@ -93,12 +93,15 @@ def install_review_button():
 
 
 def permission(doc, user=None, **kwargs):
-    """Only the owner may open a DealPilot deal. Frappe reads a falsy result as a denial."""
-    return not doc.get(PREFIX + "id") or doc.owner == (user or frappe.session.user)
+    """Only the owner, or Administrator, may open a DealPilot deal. Frappe reads a falsy result as a denial."""
+    user = user or frappe.session.user
+    return not doc.get(PREFIX + "id") or user in (doc.owner, "Administrator")
 
 
 def condition(user=None, **kwargs):
     user = user or frappe.session.user
+    if user == "Administrator":
+        return ""
     return f"(COALESCE(`tabCRM Deal`.`custom_dealpilot_id`, '') = '' OR `tabCRM Deal`.`owner` = {frappe.db.escape(user)})"
 
 
