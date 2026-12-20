@@ -3,7 +3,7 @@
 import hashlib
 import html
 import time
-from datetime import UTC
+from datetime import timezone
 from zoneinfo import ZoneInfo
 
 import frappe
@@ -18,27 +18,31 @@ def received(doc, method=None):
         not inbox
         or doc.email_account != inbox
         or doc.communication_type != "Communication"
+        or doc.communication_medium != "Email"
         or doc.sent_or_received != "Received"
         or doc.reference_doctype == crm.DT
     ):
         return
     try:
         deal = ingest(doc)
+        doc.db_set({"reference_doctype": crm.DT, "reference_name": deal})
     except Exception:  # noqa: BLE001 - keep the email even when DealPilot is down
         frappe.log_error(
             "DealPilot inbox ingest failed",
+            message="Check local configuration and job status before retrying.",
             reference_doctype=doc.doctype,
             reference_name=doc.name,
         )
-        return
-    doc.db_set({"reference_doctype": crm.DT, "reference_name": deal})
 
 
 def ingest(doc):
+    api.require_local_api()
     user = frappe.conf.get("dealpilot_inbox_user", "Administrator")
     previous = frappe.session.user
     frappe.set_user(user)
     try:
+        if not api.MANAGERS.intersection(frappe.get_roles(user)):
+            raise api.BridgeError("Inbox manager required")
         client, slot = api.client_for(user)
         api.ensure_session(client, slot)
         job = client.enqueue("ingest", data=event(doc))
@@ -70,14 +74,18 @@ def text(doc):
 
 def utc(value):
     local = get_datetime(value).replace(tzinfo=ZoneInfo(get_system_timezone()))
-    return local.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def wait(client, job_id, attempts=30):
     for _ in range(attempts):
-        if client.job(job_id)["status"] in ("completed", "failed"):
+        status = client.job(job_id)["status"]
+        if status == "completed":
             return
+        if status == "failed":
+            raise api.BridgeError("Inbox job failed")
         time.sleep(1)
+    raise api.BridgeError("Inbox job timed out")
 
 
 def pull():

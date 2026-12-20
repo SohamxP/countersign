@@ -26,10 +26,10 @@ _syncing = ContextVar("dealpilot_sync", default=None)
 REVIEW_SCRIPT = """class CRMDeal {
   onRender() {
     if (!this.doc.custom_dealpilot_id) return
-    this.header = [
-      ...(this.header || []),
-      { label: __('Sync from DealPilot'), icon: 'lucide-refresh-cw', onClick: () => this.sync() },
-      { label: __('Review in DealPilot'), icon: 'lucide-external-link', primary: true, onClick: () => this.review() },
+    this.actions = [
+      ...(this.actions || []).filter(action => !action.dealpilot),
+      { dealpilot: true, label: __('Sync from DealPilot'), icon: 'lucide-refresh-cw', onClick: () => this.sync() },
+      { dealpilot: true, label: __('Review in DealPilot'), icon: 'lucide-external-link', primary: true, onClick: () => this.review() },
     ]
   }
   async sync() {
@@ -46,6 +46,7 @@ REVIEW_SCRIPT = """class CRMDeal {
     try {
       await this.call('dealpilot_bridge.api.start_session')
       const { url } = await this.call('dealpilot_bridge.api.portal_link', { deal_id: this.doc.custom_dealpilot_id })
+      if (!url) throw new Error()
       if (!tab) return window.location.assign(url)
       tab.opener = null
       tab.location = url

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 from functools import wraps
 
 import frappe
@@ -18,12 +19,11 @@ STORE = "DealPilot Session"
 def rpc(fn):
     @wraps(fn)
     def dispatch(*args, **kwargs):
-        trace = None
         try:
             user = frappe.session.user
             roles = (
                 MANAGERS
-                if fn.__name__ in ("approve", "reject")
+                if fn.__name__ in ("approve", "reject", "portal_link")
                 else MANAGERS | {"Sales User"}
             )
             if (
@@ -40,10 +40,7 @@ def rpc(fn):
             message = str(error)
         except Exception:  # noqa: BLE001 - never expose Frappe or transport details
             message = "Bridge request failed. Refresh before repeating a change."
-            trace = frappe.get_traceback()
         frappe.db.rollback()
-        if trace:
-            frappe.log_error("DealPilot bridge request failed", trace)
         frappe.clear_messages()
         frappe.local.response.http_status_code = (
             403 if message == "DealPilot access denied" else 400
@@ -75,15 +72,30 @@ def start_session(client, slot):
     return {"ready": True}
 
 
+def require_local_api():
+    if os.environ["DEALPILOT_URL"].rstrip("/") not in {
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+        "http://dp-api:8000",
+    }:
+        raise BridgeError("Local DealPilot API required")
+
+
 @rpc
 def portal_link(client, deal_id):
     """Hand the manager's workspace to the portal in a URL fragment, never a query."""
+    require_local_api()
     if not client.token:
         raise BridgeError("Start a DealPilot session first")
     portal = os.environ.get("DEALPILOT_PORTAL_URL", os.environ["DEALPILOT_URL"]).rstrip(
         "/"
     )
-    return {"url": f"{portal}/deals/{identifier(deal_id)}#token={client.token}"}
+    if not re.fullmatch(r"http://(?:localhost|127[.]0[.]0[.]1):(?:5173|8000)", portal):
+        raise BridgeError("Local DealPilot portal required")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", client.token):
+        raise BridgeError("Invalid demo session")
+    client.deal(identifier(deal_id))  # enforce backend workspace ownership
+    return {"url": f"{portal}/deals/{deal_id}#token={client.token}"}
 
 
 def parse(event):
