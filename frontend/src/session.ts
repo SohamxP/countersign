@@ -5,6 +5,15 @@ import { jobStore } from "./jobs/JobStore";
 
 const TOKEN_KEY = "dealpilot.token";
 
+/** Frappe CRM hands over the manager's workspace in the URL fragment. Store it and drop it from the address bar. */
+function adoptHandoff() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (!token) return;
+  sessionStorage.setItem(TOKEN_KEY, token);
+  history.replaceState(null, "", location.pathname + location.search);
+}
+adoptHandoff();
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
