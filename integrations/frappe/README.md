@@ -97,7 +97,7 @@ Optional. An email that arrives in one configured CRM Email Account starts the D
 
 1. Frappe fetches the email and saves a Communication.
 2. `dealpilot_bridge.inbox.received` sends the plain-text body to `/api/inbox/ingest` as the inbox user, waits for the job, and syncs a CRM Deal.
-3. The email is linked to that CRM Deal, so it shows in the deal's timeline.
+3. The bridge links the deal to a CRM Organization (the one whose website matches the sender's domain, else a new one) and to the sender's Contact (matched by email, else new). It copies the contact's email and mobile number and sets the deal value and currency from DealPilot's terms. The email is linked to the deal, so it shows in the deal's timeline.
 4. On the CRM Deal, **Review in DealPilot** opens the portal on the same deal and workspace. **Sync from DealPilot** in the deal's menu refreshes the snapshot after a decision.
 
 The portal receives the workspace token in the URL fragment, stores it for that browser tab and removes it from the address bar. Use this only on a local development machine.

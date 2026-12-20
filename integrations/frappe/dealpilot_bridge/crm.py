@@ -151,7 +151,8 @@ def snapshot(data, activity):
         "stalled_at": data["stalled_at"],
         "activity": activity,
     }
-    return {"status": stage, **{PREFIX + k: v for k, v in fields.items()}}
+    value = {"deal_value": fields["gross"], "currency": fields["currency"]}
+    return {"status": stage, **value, **{PREFIX + k: v for k, v in fields.items()}}
 
 
 def sync(data, activity, brand):
