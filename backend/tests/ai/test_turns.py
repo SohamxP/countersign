@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from app.ai.context_builder import prefetch_negotiation_facts, prefetch_recovery_facts
+from app.ai.prompts.negotiation import build_prefetch_negotiation_messages
 from app.ai.guardrails import evaluate_proposal_guardrails
 from app.orchestration.adapters import Gateway
 from app.schemas.contracts import Interpretation, Proposal
@@ -65,6 +66,10 @@ def test_turn_policy(case, sample_snapshot):
         assert "counteroffer" not in facts.allowed_actions
         return
     assert facts.allowed_pairs == (("counteroffer", "brand"),)
+    if case["role"] == "creator":
+        instructions = build_prefetch_negotiation_messages(turn, facts)[0]["content"]
+        assert f"proposed_budget={facts.recommended_budget}" in instructions
+        assert "recipient=brand" in instructions and case["reply"] not in instructions
     assert facts.recommended_budget == f"{turn.interpretation.terms.budget:.2f}"
     proposal = Proposal(
         action="counteroffer",
@@ -79,6 +84,16 @@ def test_turn_policy(case, sample_snapshot):
     assert invoke(
         snap, "validate_counteroffer", {"proposal": proposal.model_dump(mode="json")}
     )["ready_for_review"]
+    if case["role"] == "creator":
+        wrong_party = proposal.model_copy(
+            update={
+                "draft_message": f"We can increase the gross fee to {currency} {facts.recommended_budget} to align with your request."
+            }
+        )
+        assert any(
+            "Creator requested" in v
+            for v in evaluate_proposal_guardrails(wrong_party, turn, facts.tool_results)
+        )
     for bad in (
         "Our commission is 20%.",
         "Your deal is confirmed.",
@@ -92,3 +107,13 @@ def test_turn_policy(case, sample_snapshot):
             turn,
             facts.tool_results,
         )
+
+
+def test_gross_text_accepts_equivalent_decimals_only():
+    from decimal import Decimal
+    from app.ai.guardrails import _amount_in_text
+
+    for value in ("6180", "6,180.0", "6180.00"):
+        assert _amount_in_text(Decimal("6180"), f"USD {value} gross")
+    for value in ("6180.01", "61800", "16180"):
+        assert not _amount_in_text(Decimal("6180"), f"USD {value} gross")

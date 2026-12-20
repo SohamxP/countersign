@@ -77,6 +77,8 @@ def _amount_in_text(amount: Decimal, text: str) -> bool:
     whole = f"{amount:.2f}"
     no_cents = str(int(amount)) if amount == amount.to_integral_value() else whole
     variants = {whole, no_cents}
+    if whole.endswith("0"):
+        variants.add(whole[:-1])
     for val in list(variants):
         if "." in val:
             int_p, frac_p = val.split(".", 1)
@@ -334,20 +336,38 @@ def evaluate_proposal_guardrails(
                 violations.append(
                     "Counteroffer must match a grounded request to the brand"
                 )
+            if (
+                proposal.action == "counteroffer"
+                and context.conversation_history
+                and context.conversation_history[-1].sender_role == "creator"
+                and re.search(
+                    r"\b(?:your (?:request|counteroffer|proposal|note)|you (?:asked|requested|proposed)|as requested|we can (?:increase|raise|offer))\b",
+                    draft,
+                    re.I,
+                )
+            ):
+                violations.append(
+                    "Creator requested the increase. Ask the brand to approve it, "
+                    "without implying it was the brand's request or promising funds."
+                )
             if proposal.action == "pitch":
                 violations.append("Do not repeat a pitch after a reply")
         if context.interpretation or context.stage == "CREATOR_MATCHED":
-            if is_offer_action and (
-                proposal.proposed_budget is None
-                or proposal.currency != context.campaign_terms.currency
-                or not _amount_in_text(proposal.proposed_budget, draft)
-                or not _consistent_money(draft,proposal.currency,proposal.proposed_budget)
-                or proposal.max_exclusivity_days
-                not in (None, context.campaign_terms.exclusivity_days)
-            ):
-                violations.append(
-                    "Use exact gross amount, currency and unchanged terms"
-                )
+            if is_offer_action:
+                if proposal.proposed_budget is None or not _amount_in_text(
+                    proposal.proposed_budget, draft
+                ):
+                    violations.append("Use exact gross amount in the draft")
+                if proposal.currency != context.campaign_terms.currency:
+                    violations.append("Currency must match the authorized currency")
+                elif proposal.proposed_budget is not None and not _consistent_money(
+                    draft, proposal.currency, proposal.proposed_budget
+                ):
+                    violations.append("Quote one consistent amount and currency")
+                if proposal.max_exclusivity_days not in (
+                    None, context.campaign_terms.exclusivity_days
+                ):
+                    violations.append("Exclusivity must remain unchanged")
             if re.search(
                 r"\b(?:agreed|accepted|confirmed|finalized|approved|booked)\b",
                 draft,
