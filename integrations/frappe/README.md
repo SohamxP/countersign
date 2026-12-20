@@ -1,6 +1,6 @@
 # DealPilot Bridge for Frappe CRM
 
-Frappe CRM → authenticated Frappe POST → FastAPI → PostgreSQL. FastAPI owns negotiation, matching, money, jobs and decisions. CRM owns contacts, organizations, presentation and a refreshable deal snapshot. No inbound webhook, email delivery, background sync or new backend route. Use synthetic data only.
+Frappe CRM → authenticated Frappe POST → FastAPI → PostgreSQL. FastAPI owns negotiation, matching, money, jobs and decisions. CRM owns contacts, organizations, presentation, the inbound mailbox and a refreshable deal snapshot. The Vue portal is where the manager decides. No outgoing email, inbound webhook, background sync or new backend route. Use synthetic data only.
 
 ## Local installation
 
@@ -90,6 +90,44 @@ Prefix every suffix below with `custom_dealpilot_`. Data fields preserve decimal
 | activity | last_activity from the first 1,000 deal summaries, otherwise blank |
 
 Native stage is Won for CONFIRMED or COMPLETED with a confirmed offer, Ready to Close for pending confirmation, Negotiation for active negotiation, approval or replies, otherwise Qualification. Group dashboard totals by exact state and currency. Closed and rejected records use the fallback stage because native Lost requires additional CRM data. Native deal_value is independent. Campaign terms, messages and agent activity stay in authenticated views.
+
+### Inbound email and portal review
+
+Optional. An email that arrives in one configured CRM Email Account starts the DealPilot workflow:
+
+1. Frappe fetches the email and saves a Communication.
+2. `dealpilot_bridge.inbox.received` sends the plain-text body to `/api/inbox/ingest` as the inbox user, waits for the job, and syncs a CRM Deal.
+3. The email is linked to that CRM Deal, so it shows in the deal's timeline.
+4. On the CRM Deal, **Review in DealPilot** opens the portal on the same deal and workspace. **Sync from DealPilot** in the deal's menu refreshes the snapshot after a decision.
+
+The portal receives the workspace token in the URL fragment, stores it for that browser tab and removes it from the address bar. Use this only on a local development machine.
+
+Set these in site config:
+
+```sh
+bench --site crm.localhost set-config mute_emails 1
+bench --site crm.localhost set-config dealpilot_inbox "DealPilot Inbox"
+bench --site crm.localhost set-config dealpilot_inbox_user Administrator  # optional, the default
+```
+
+Set `DEALPILOT_PORTAL_URL` in the Frappe server environment, for example `http://localhost:5173` for the Vite dev server. Without it the portal link uses `DEALPILOT_URL`.
+
+For a local test mailbox with no external account, run `tools/local_mail.py`. It accepts SMTP on 127.0.0.1:2525 and serves the same messages over POP3 on 127.0.0.1:2110. Messages stay in memory.
+
+```sh
+env/bin/python apps/dealpilot_bridge/tools/local_mail.py serve
+```
+
+Create an Email Account named `DealPilot Inbox` with POP3, server `127.0.0.1`, port `2110`, no SSL, incoming enabled and outgoing disabled. Any password works. Then send a brand email and fetch it:
+
+```sh
+python3 apps/dealpilot_bridge/tools/local_mail.py send --sender "PulseFit <partnerships@example.test>" --subject "Fitness campaign"
+bench --site crm.localhost execute dealpilot_bridge.inbox.pull
+```
+
+In scripted mode the backend recognizes only the fixture bodies. The default `--body` is the CompleteEmail fixture. Other text gets a clarification request. If the ingest fails, the email is kept and an Error Log records the cause.
+
+A bench with `maintenance_mode` set in common site config refuses every write from the web. Set `maintenance_mode 0` for the demo site.
 
 ### Access and limits
 

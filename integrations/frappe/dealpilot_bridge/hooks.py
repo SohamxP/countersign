@@ -9,3 +9,4 @@ after_migrate = "dealpilot_bridge.crm.install"
 doc_events = {"CRM Deal": {"validate": "dealpilot_bridge.crm.guard"}}
 has_permission = {"CRM Deal": "dealpilot_bridge.crm.permission"}
 permission_query_conditions = {"CRM Deal": "dealpilot_bridge.crm.condition"}
+doc_events["Communication"] = {"after_insert": "dealpilot_bridge.inbox.received"}

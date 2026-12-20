@@ -9,7 +9,7 @@ import frappe
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 from . import crm
-from .client import BridgeError, Client
+from .client import BridgeError, Client, identifier
 
 MANAGERS = {"System Manager", "Sales Manager"}
 STORE = "DealPilot Session"
@@ -18,6 +18,7 @@ STORE = "DealPilot Session"
 def rpc(fn):
     @wraps(fn)
     def dispatch(*args, **kwargs):
+        trace = None
         try:
             user = frappe.session.user
             roles = (
@@ -31,12 +32,7 @@ def rpc(fn):
                 or not frappe.has_permission(crm.DT, "write")
             ):
                 raise BridgeError("DealPilot access denied")
-            origin = os.environ["DEALPILOT_URL"].rstrip("/")
-            creation = frappe.db.get_value("User", user, "creation", for_update=True)
-            slot = hashlib.sha256(f"{origin}|{user}|{creation}".encode()).hexdigest()
-            client = Client(
-                origin, get_decrypted_password(STORE, slot, raise_exception=False)
-            )
+            client, slot = client_for(user)
             if fn.__name__ == "start_session":
                 return fn(client, slot)
             return fn(client, *args, **kwargs)
@@ -44,7 +40,10 @@ def rpc(fn):
             message = str(error)
         except Exception:  # noqa: BLE001 - never expose Frappe or transport details
             message = "Bridge request failed. Refresh before repeating a change."
+            trace = frappe.get_traceback()
         frappe.db.rollback()
+        if trace:
+            frappe.log_error("DealPilot bridge request failed", trace)
         frappe.clear_messages()
         frappe.local.response.http_status_code = (
             403 if message == "DealPilot access denied" else 400
@@ -54,13 +53,37 @@ def rpc(fn):
     return frappe.whitelist(methods=["POST"])(dispatch)
 
 
-@rpc
-def start_session(client, slot):
+def client_for(user):
+    origin = os.environ["DEALPILOT_URL"].rstrip("/")
+    creation = frappe.db.get_value("User", user, "creation", for_update=True)
+    slot = hashlib.sha256(f"{origin}|{user}|{creation}".encode()).hexdigest()
+    return Client(
+        origin, get_decrypted_password(STORE, slot, raise_exception=False)
+    ), slot
+
+
+def ensure_session(client, slot):
     if not client.token:
         set_encrypted_password(
             STORE, slot, client.start(os.environ.get("DEALPILOT_DEMO_KEY"))
         )
+
+
+@rpc
+def start_session(client, slot):
+    ensure_session(client, slot)
     return {"ready": True}
+
+
+@rpc
+def portal_link(client, deal_id):
+    """Hand the manager's workspace to the portal in a URL fragment, never a query."""
+    if not client.token:
+        raise BridgeError("Start a DealPilot session first")
+    portal = os.environ.get("DEALPILOT_PORTAL_URL", os.environ["DEALPILOT_URL"]).rstrip(
+        "/"
+    )
+    return {"url": f"{portal}/deals/{identifier(deal_id)}#token={client.token}"}
 
 
 def parse(event):

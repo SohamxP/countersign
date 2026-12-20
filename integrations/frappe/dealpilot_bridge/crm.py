@@ -23,7 +23,43 @@ FIELDS = {
 _syncing = ContextVar("dealpilot_sync", default=None)
 
 
+REVIEW_SCRIPT = """class CRMDeal {
+  onRender() {
+    if (!this.doc.custom_dealpilot_id) return
+    this.header = [
+      ...(this.header || []),
+      { label: __('Sync from DealPilot'), icon: 'lucide-refresh-cw', onClick: () => this.sync() },
+      { label: __('Review in DealPilot'), icon: 'lucide-external-link', primary: true, onClick: () => this.review() },
+    ]
+  }
+  async sync() {
+    try {
+      await this.call('dealpilot_bridge.api.start_session')
+      await this.call('dealpilot_bridge.api.sync', { deal_id: this.doc.custom_dealpilot_id })
+      window.location.reload()
+    } catch (error) {
+      this.toast.error(__('DealPilot is unavailable. Try again.'))
+    }
+  }
+  async review() {
+    const tab = window.open('', '_blank')
+    try {
+      await this.call('dealpilot_bridge.api.start_session')
+      const { url } = await this.call('dealpilot_bridge.api.portal_link', { deal_id: this.doc.custom_dealpilot_id })
+      if (!tab) return window.location.assign(url)
+      tab.opener = null
+      tab.location = url
+    } catch (error) {
+      tab?.close()
+      this.toast.error(__('DealPilot is unavailable. Try again.'))
+    }
+  }
+}
+"""
+
+
 def install():
+    install_review_button()
     fields = []
     for key, label in FIELDS.items():
         fields.append(
@@ -38,6 +74,21 @@ def install():
             }
         )
     create_custom_fields({DT: fields})
+
+
+def install_review_button():
+    name = "DealPilot Review"
+    doc = (
+        frappe.get_doc("CRM Form Script", name)
+        if frappe.db.exists("CRM Form Script", name)
+        else frappe.new_doc("CRM Form Script")
+    )
+    doc.update(
+        {"name": name, "dt": DT, "view": "Form", "enabled": 1, "script": REVIEW_SCRIPT}
+    )
+    doc.save(ignore_permissions=True) if not doc.is_new() else doc.insert(
+        ignore_permissions=True
+    )
 
 
 def permission(doc, user=None, **kwargs):
