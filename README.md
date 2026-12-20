@@ -1,6 +1,12 @@
 # DealPilot
 
-DealPilot helps a talent manager negotiate synthetic sponsorships. The Vue 3 client uses TypeScript, Vite and Frappe UI. FastAPI serves the built client and routes requests to a PostgreSQL-backed worker. The separate [Frappe CRM bridge](integrations/frappe/README.md) is optional. The web demo does not deploy Frappe CRM.
+**OVO Hack 48 · Negotiation track** · [Open the live demo](https://dealpilot-1lgi.onrender.com/) · [Release evidence](docs/RELEASE.md)
+
+DealPilot helps a talent manager negotiate sponsorships between brands and creators. When a creator asks for USD 6,500 on a USD 6,000 brief, the manager can see who requested the increase, what the brand authorized and which terms still need approval. The same workspace handles missing information and stalled conversations.
+
+**The deployed app runs in scripted mode.** Sign in with the separately supplied demo key. Use the sample emails and replies for repeatable results. The hosted worker makes no model calls. All messages, offers and agreements stay inside the simulation. The free service may take a moment to wake up.
+
+The organizers confirmed that no starter kit was provided.
 
 ## Judge walkthrough
 
@@ -12,47 +18,85 @@ Use the demo key provided separately. The workspace label shows the configured m
 4. Choose creator acceptance. Verify both parties' evidence and review the final confirmation. Only the manager's last approval produces `CONFIRMED`.
 5. Try **Incomplete brief** for clarification. To try recovery, approve a fresh pitch and request a follow-up while waiting. A new reply cancels a pending follow-up.
 
-For judging use scripted mode for repeatability. See [release evidence and limitations](docs/RELEASE.md) and [live setup](docs/AI.md). Free models can time out, return invalid drafts or exhaust quota.
+## Architecture and tech stack
 
-## Local backend
+| Layer | Responsibility |
+| --- | --- |
+| Vue 3, TypeScript, Vite, Frappe UI, Tailwind CSS and TanStack Vue Query | Show the inbox, ranked creators, approval queue, negotiation history, recovery and agent activity. The browser calls only the FastAPI backend. |
+| Python 3.12, FastAPI and Pydantic | Validate requests, isolate demo workspaces and enforce approval rules. |
+| PostgreSQL, SQLAlchemy, psycopg and Alembic | Persist conversations, offers, approvals and worker jobs. Supabase hosts the deployed database. |
+| Docker on Render Free | Serve the built Vue app and API from one service. An in-process worker claims database jobs and records results. |
 
-Run from the repository root with Python 3.12. No API keys, hosted database or
-inference calls are needed for the health check or contract tests.
+The optional [Frappe CRM bridge](integrations/frappe/README.md) runs separately. The hosted app uses Frappe UI without running a CRM server.
+
+## AI workflow
+
+1. **Interpret the email.** The configured adapter extracts terms or identifies missing details. A partial brief leads to a clarification draft.
+2. **Evaluate the deal.** Backend tools rank eligible creators, calculate commission and check proposed amounts against policy. The agent has read-only access to these tools.
+3. **Review the proposal.** A manager checks the draft and recipient. Asking a brand for a higher budget does not authorize an increased creator offer.
+4. **Track replies.** The worker interprets replies and can draft a follow-up for a stalled deal. Confirmation requires matching acceptance evidence and a final manager decision.
+
+### Verified live AI testing
+
+Separate local trials used the pretrained OpenRouter model `nvidia/nemotron-3.5-lightning:free`. Across 27 requests including retries, the team confirmed the USD 6,000 → 6,500 scenario with manager review, staged an incomplete-email clarification and drafted recovery follow-ups.
+
+**Limitations.** The USD 6,180 → 6,725 trial did not reach confirmation. A reviewer caught a draft that attributed the increase to the wrong party. Later attempts stopped on validation checks. The successful live run preceded the final prompt and validation edits, which received deterministic testing only. Free inference can time out or hit quotas. See [AI setup and evaluation](docs/AI.md).
+
+## Local setup
+
+Use Python 3.12, Node.js 22, npm and a running PostgreSQL server with database creation privileges. Run from the repository root. Scripted mode needs no provider account. Keep this keyless development server on loopback.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r backend/requirements.txt
-python -m pytest -q
-python -m uvicorn app.main:app --app-dir backend --reload
-```
-
-- [Liveness](http://127.0.0.1:8000/api/health) returns `{"status":"ok","ai_mode":"scripted"}` or the configured live mode.
-- [Readiness](http://127.0.0.1:8000/api/ready) returns 503 until the app can read the migrated workspaces table.
-- [API docs](http://127.0.0.1:8000/docs) and [OpenAPI](http://127.0.0.1:8000/openapi.json) expose the implemented routes and proposed shared schemas.
-
-For the Vue client follow [frontend setup](frontend/README.md) in another terminal. Node 22 and npm are used for the Docker build. Use the local API for connected tests.
-
-## PostgreSQL
-
-For local development with a running PostgreSQL server and permission to create a
-database, stop Uvicorn and run the following in the activated shell.
-
-```sh
 createdb dealpilot_dev
 export DATABASE_URL=postgresql:///dealpilot_dev
+export AI_MODE=scripted ZERO_COST_MODE=true DEMO_MODE=true DEMO_WORKER=true DEMO_ACCESS_KEY=''
 alembic upgrade head
 alembic check
-PYTHONPATH=backend python -m app.seed
-createdb dealpilot_test
-DATABASE_URL=postgresql:///dealpilot_test alembic upgrade head
-TEST_DATABASE_URL=postgresql:///dealpilot_test python -m pytest -q
 python -m uvicorn app.main:app --app-dir backend --reload
 ```
 
-The seed is optional. It inserts a simulated workspace, manager, brand and creator.
-Integration tests use a migrated disposable database and clean up their own records. Stop other workers on that database before testing.
-Without `TEST_DATABASE_URL` they skip. Never point tests at a hosted or shared database.
+In a second terminal, start the [frontend](frontend/README.md).
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite and leave the local demo key blank. The default proxy targets port 8000. Check [health](http://127.0.0.1:8000/api/health) for the active mode and [readiness](http://127.0.0.1:8000/api/ready) for database access.
+
+## Release test results
+
+**294 tests passed** on [application release eecd258](https://github.com/SohamxP/dealpilot/commit/eecd258ec2e5d985f2e3ee064cdb564e9de0739d).
+
+| Suite | Passed |
+| --- | ---: |
+| Backend and AI | 252 |
+| Frappe bridge | 13 |
+| Vue, including eight connected scripted tests | 29 |
+
+One optional provider test was deselected. Type checking, the production build, migration checks and Docker restart persistence passed. Hosted scripted verification covered login, ingestion, matching, recovery, clarification and final confirmation. The npm audit found five moderate development tooling issues and none in production dependencies.
+
+For [repeatable checks](docs/RELEASE.md#local-results), prepare a separate disposable local database in the activated environment. Never run tests against hosted data.
+
+```sh
+createdb dealpilot_test
+DATABASE_URL=postgresql:///dealpilot_test alembic upgrade head
+```
+
+## Team contributions
+
+| Contributor | Work |
+| --- | --- |
+| Soham Panchal | Backend and system architecture, database, matching and finance rules, approval workflow, integration and deployment |
+| Soham Pashilkar | AI and agent engineering, model evaluation, provider adapters, prompts, tool selection, email interpretation and recovery |
+| Arya Dharmadhikari | Frontend and product experience, Vue screens, API integration and interactive demo workflow |
+
+<details>
+<summary>Developer reference · database, contracts, API walkthrough and hosting</summary>
 
 For persistent local configuration copy `.env.example` to an untracked root `.env`
 and set `DATABASE_URL` there. Environment variables take precedence. The migration
@@ -64,18 +108,16 @@ Prefer direct PostgreSQL where IPv6 works or the shared session pooler on IPv4.
 Use the project's TLS settings and percent-encode credentials. Keep all secrets
 server-side. No service-role key is needed.
 
-## Integration status
+## Integration contracts
 
-The [synthetic fixtures](backend/fixtures) match the handoff examples. Review
-[shared contracts](backend/app/schemas/contracts.py) with both teammates before
-integration. Send fractional money as decimal strings with at most two decimal
+The [synthetic fixtures](backend/fixtures) match the handoff examples. See the [shared contracts](backend/app/schemas/contracts.py). Send fractional money as decimal strings with at most two decimal
 places. Integer amounts are accepted. Missing terms stay null. Timestamps need
 a timezone. A proposal always requires approval and grants no authority to send.
 Stalls use a separate timestamp so the negotiation state is retained.
 
 The migration includes workspace-scoped foreign keys. Demo routes scope data to the session that created it.
 
-## Phase 2 backend
+## Matching, finance and policy
 
 The [engines](backend/app/engines) run in memory. Use backend-supplied, workspace-scoped
 facts for `Deal`, `Candidate` and `ReviewContext`. Run the focused tests with
@@ -250,3 +292,5 @@ No Render database or paid worker is required. Check the
   Supply the key in the `X-Demo-Key` header only to create a session, then use
   its bearer token. Never embed the key in a frontend bundle. The invitation
   gate does not expire existing sessions or replace production authentication.
+
+</details>
