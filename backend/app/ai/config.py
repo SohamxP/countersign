@@ -12,12 +12,10 @@ from dotenv import load_dotenv
 from app.ai.errors import AIConfigError
 
 OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_PRIMARY_MODEL = "google/gemma-4-31b-it:free"
-DEFAULT_FALLBACK_MODEL = "google/gemma-4-26b-a4b-it:free"
+DEFAULT_PRIMARY_MODEL = "nvidia/nemotron-3.5-lightning:free"
+DEFAULT_FALLBACK_MODEL = DEFAULT_PRIMARY_MODEL
 DEFAULT_MODELS: tuple[str, ...] = (
-    "google/gemma-4-31b-it:free",
-    "google/gemma-4-26b-a4b-it:free",
-    "nvidia/nemotron-3.5-lightning:free",
+    DEFAULT_PRIMARY_MODEL,
 )
 
 # Explicit allowlist of verified free OpenRouter models and their capabilities.
@@ -134,8 +132,8 @@ class AIConfig:
     models: tuple[str, ...] = ()
     negotiation_mode: Literal["prefetch", "agentic"] = "prefetch"
     recovery_mode: Literal["prefetch", "agentic"] = "prefetch"
-    timeout: int = 60
-    max_retries: int = 2
+    timeout: int = 11
+    max_retries: int = 1
     max_tool_iterations: int = 4
     max_tool_calls: int = GATEWAY_MAX_TOOL_CALLS
     daily_request_budget: int = 45
@@ -270,7 +268,7 @@ def load_config(*, load_dotenv_files: bool = True) -> AIConfig:
         else:
             models = DEFAULT_MODELS
             primary = models[0]
-            fallback = models[1]
+            fallback = models[-1]
 
     negotiation_mode = _parse_agent_mode(
         env.get("AI_NEGOTIATION_MODE"), "AI_NEGOTIATION_MODE"
@@ -278,8 +276,8 @@ def load_config(*, load_dotenv_files: bool = True) -> AIConfig:
     recovery_mode = _parse_agent_mode(
         env.get("AI_RECOVERY_MODE"), "AI_RECOVERY_MODE"
     )
-    timeout = _parse_positive_int(env.get("AI_TIMEOUT", "60"), "AI_TIMEOUT")
-    max_retries = _parse_positive_int(env.get("AI_MAX_RETRIES", "2"), "AI_MAX_RETRIES")
+    timeout = _parse_positive_int(env.get("AI_TIMEOUT", "11"), "AI_TIMEOUT")
+    max_retries = _parse_positive_int(env.get("AI_MAX_RETRIES", "1"), "AI_MAX_RETRIES")
     max_tool_iterations = _parse_positive_int(
         env.get("AI_MAX_TOOL_ITERATIONS", "4"), "AI_MAX_TOOL_ITERATIONS"
     )

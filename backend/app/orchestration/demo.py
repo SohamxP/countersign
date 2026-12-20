@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from app.orchestration.diagnostics import note
 from app.engines.matching import Candidate, Deal, rank_creators
 from app.engines.policy import ReviewContext, validate_proposed_action
 from app.models import creators, deals, messages, offers, pending_actions
@@ -276,12 +277,11 @@ async def process(session, job, row):
 
 
 async def stage(session, row, proposal):
-    if (
-        not proposal
-        or not (
-            await review(session, row, proposal, row.state_version)
-        ).ready_for_review
-    ):
+    result = await review(session,row,proposal,row.state_version) if proposal else None
+    if proposal:
+        note(f"stage={proposal.action}/{proposal.recipient}")
+    if not result or not result.ready_for_review:
+        note("blocked="+(",".join(result.blockers) if result else "no_supported_proposal"))
         await transition(session, row, "CLARIFICATION_REQUIRED")
         return
     row = await transition(session, row, "PENDING_APPROVAL")

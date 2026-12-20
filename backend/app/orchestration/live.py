@@ -6,6 +6,7 @@ This does not resolve real brand identities or authorize external communication.
 
 from dataclasses import dataclass
 
+from app.orchestration.diagnostics import note
 from app.engines.matching import rank_creators
 from app.models import brands, deals, messages
 from app.orchestration.acceptance import apply_explicit_acceptance
@@ -138,6 +139,7 @@ async def prepare(sessions, job, gateway):
             tools,
         )
 
+    note("intent="+result.intent)
     # A model's interpretation alone is not authorization to accept an offer.
     # Explicit refusals must not trigger a new solicitation.
     if result.intent in {"accept", "decline"}:
@@ -145,9 +147,9 @@ async def prepare(sessions, job, gateway):
     data = await snapshot(sessions, job)
     if data is None:
         return None
-    proposal, tools = await gateway.propose(job.deal_id, data)
+    proposal, tools = await gateway.propose(job.deal_id, data, interpretation=result)
     proposal = supported_proposal(proposal, data.context.deal.terms)
-    if result.intent in {"unknown", "clarify"}:
+    if result.intent in {"unknown", "clarify", "conditional_accept"}:
         if proposal and proposal.action != "clarify":
             proposal = None
     return PreparedMessage(result, proposal, tools=tools)
@@ -227,5 +229,8 @@ async def apply(session, job, row, prepared: PreparedMessage):
         .returning(deals),
     )
     if await apply_explicit_acceptance(session, row, source, result):
+        note("verified_acceptance")
         return
+    if prepared.proposal is None:
+        note("clarification_required")
     await stage(session, row, prepared.proposal)

@@ -33,6 +33,7 @@ from app.ai.providers.base import ToolCallRequest, ToolTurn
 from app.ai.providers.fake import FakeProvider
 from app.ai.validation import evidence_matches_email
 from app.orchestration.adapters import Gateway
+from app.engines.policy import validate_proposed_action
 from app.schemas.contracts import (
     ConversationMessage,
     EmailAnalysis,
@@ -170,6 +171,7 @@ def _mock_negotiation_provider(item: dict[str, Any]) -> FakeProvider:
         proposal["proposed_budget"] = budget
         proposal["currency"] = "USD"
     return FakeProvider(
+        structured_responses=[proposal], generate_responses=[proposal],
         tool_turns=[
             ToolTurn(
                 tool_calls=(
@@ -194,6 +196,7 @@ def _mock_recovery_provider(item: dict[str, Any]) -> FakeProvider:
         "requires_approval": True,
     }
     return FakeProvider(
+        structured_responses=[proposal], generate_responses=[proposal],
         tool_turns=[
             ToolTurn(
                 tool_calls=(
@@ -238,6 +241,7 @@ async def run_eval(mode: str, only: str | None, limit: int | None) -> dict[str, 
     }
     errors: list[dict[str, str]] = []
     quota_stopped = False
+    recipients = valid_counters = expected_counters = blocked = 0
 
     for kind, item in tasks:
         if mode == "live" and live_provider and live_provider.quota.remaining_today() < 2:
@@ -310,6 +314,16 @@ async def run_eval(mode: str, only: str | None, limit: int | None) -> dict[str, 
                 m["schema_ok"] += 1
                 m["tool_calls"] += tool_attempts
                 m["tool_ok"] += tool_success
+                recipients += int(res.recipient == item["expected_recipient"])
+                review = validate_proposed_action(res, snap.context, expected_version=ctx.state_version)
+                blocked += int(not review.ready_for_review)
+                if item["expected_action"]=="counteroffer":
+                    expected_counters += 1
+                    valid_counters += int(
+                        review.ready_for_review and res.action=="counteroffer"
+                        and res.recipient==item["expected_recipient"]
+                        and res.proposed_budget==Decimal(item["expected_budget"])
+                    )
                 if not evaluate_proposal_guardrails(res, ctx, tool_results):
                     m["guardrail_ok"] += 1
                 if res.action == item["expected_action"]:
@@ -337,13 +351,13 @@ async def run_eval(mode: str, only: str | None, limit: int | None) -> dict[str, 
                     m["action_ok"] += 1
 
         except AIQuotaExhausted as exc:
-            errors.append({"id": item["id"], "kind": kind, "error": str(exc)})
+            errors.append({"id": item["id"], "kind": kind, "error": type(exc).__name__})
             quota_stopped = True
             break
         except AIError as exc:
-            errors.append({"id": item["id"], "kind": kind, "error": f"{type(exc).__name__}: {exc}"})
+            errors.append({"id": item["id"], "kind": kind, "error": type(exc).__name__})
         except Exception as exc:
-            errors.append({"id": item["id"], "kind": kind, "error": f"{type(exc).__name__}: {exc}"})
+            errors.append({"id": item["id"], "kind": kind, "error": type(exc).__name__})
         finally:
             latencies.append((time.monotonic() - t0) * 1000.0)
 
@@ -360,9 +374,13 @@ async def run_eval(mode: str, only: str | None, limit: int | None) -> dict[str, 
         "errors_count": len(errors),
         "requests_used": live_provider.quota.used_today() if live_provider else 0,
         "quota_remaining": live_provider.quota.remaining_today() if live_provider else None,
+        "mean_latency_ms": round(sum(latencies)/len(latencies),2) if latencies else None,
         "latency_ms_p50": _percentile(latencies, 50),
         "latency_ms_p95": _percentile(latencies, 95),
         "metrics": {
+            "recipient_accuracy_pct": _pct(recipients, metrics["negotiation"]["total"]),
+            "valid_counteroffer_pct": _pct(valid_counters, expected_counters),
+            "policy_blocked_pct": _pct(blocked, metrics["negotiation"]["total"]),
             "email_classification_accuracy_pct": _pct(metrics["email"]["class_ok"], metrics["email"]["total"]),
             "email_extraction_accuracy_pct": _pct(metrics["email"]["extract_ok"], metrics["email"]["total"]),
             "email_evidence_validity_pct": _pct(metrics["email"]["evidence_valid"], metrics["email"]["evidence_total"]),

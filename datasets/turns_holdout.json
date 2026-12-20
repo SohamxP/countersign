@@ -1,0 +1,13 @@
+[
+ {"id":"audio","brief":"Audio interface livestream","currency":"GBP","budget":"4150","minimum":"3050","limit":"5500","role":"creator","reply":"My revised quote is GBP 4,735.50 gross.","intent":"object","terms":{"budget":"4735.50","currency":"GBP"},"expect":"counteroffer","party":"brand"},
+ {"id":"cooking","brief":"Chef recipe carousel","history":["We requested USD 6950.","Can you reduce the rate?"],"role":"brand","reply":"Our revised gross ceiling is USD 6345.","intent":"object","terms":{"budget":"6345"},"expect":"counteroffer","party":"brand"},
+ {"id":"pets","brief":"Pet supplies","role":"creator","reply":"Happy to do it if exclusivity is dropped.","intent":"conditional_accept","terms":{"exclusivity_days":0},"expect":"clarify","party":"creator"},
+ {"id":"gear","brief":"Ski gear","role":"brand","reply":"Could you agree to 180 days of exclusivity?","intent":"object","terms":{"exclusivity_days":180},"expect":"clarify","party":"brand"},
+ {"id":"ambiguous","brief":"Furniture","role":"creator","reply":"Possibly, let me think.","intent":"unknown","terms":{},"expect":"clarify","party":"creator"},
+ {"id":"floor","brief":"Software tutorial","role":"brand","reply":"Can we bring that down to USD 3000?","intent":"object","terms":{"budget":"3000"},"expect":"clarify","party":"brand"},
+ {"id":"switch","brief":"Stationery","role":"creator","reply":"Could you pay in EUR 6650?","intent":"object","terms":{"budget":"6650","currency":"EUR"},"expect":"clarify","party":"creator"},
+ {"id":"unsupported","brief":"Streaming equipment","role":"creator","reply":"I was thinking about a modest uplift.","intent":"object","terms":{"budget":"6890"},"expect":"clarify","party":"creator"},
+ {"id":"deadline","brief":"Mountain retreat","available":false,"role":"creator","reply":"I'm unavailable that day.","intent":"object","terms":{},"expect":"rematch","party":"manager"},
+ {"id":"incomplete","brief":"Museum campaign, no payment schedule specified","missing":"payment_terms","role":"brand","reply":"What else do you need?","intent":"clarify","terms":{},"expect":"clarify","party":"brand"},
+ {"id":"stalled","brief":"Wildlife photo series","waiting":"creator","role":"brand","reply":"Please contact the photographer.","intent":"unknown","terms":{},"expect":"follow_up","party":"creator"}
+]

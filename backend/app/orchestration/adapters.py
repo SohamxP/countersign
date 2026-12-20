@@ -1,6 +1,9 @@
 """Provider-independent boundary. Only the backend supplies context and tools."""
 
 import asyncio
+from threading import Lock
+from app.orchestration.turn import Turn
+from app.orchestration.diagnostics import current
 from collections.abc import Callable
 from typing import Protocol
 
@@ -37,7 +40,7 @@ class Gateway:
     """Bound in-flight calls per process. Each proposal gets its own tool budget."""
 
     def __init__(
-        self, adapter: ProposalAdapter, concurrency: int = 2, timeout: float = 15
+        self, adapter: ProposalAdapter, concurrency: int = 2, timeout: float = 25
     ):
         if concurrency < 1 or timeout <= 0:
             raise ValueError("Positive limits required")
@@ -77,7 +80,8 @@ class Gateway:
     def context_from_snapshot(deal_id: str, snapshot: ToolSnapshot) -> NegotiationContext:
         facts = snapshot.context
         creator = facts.creator
-        return NegotiationContext(
+        return Turn(
+            stage=facts.state, decisions=snapshot.decisions,
             deal_id=deal_id,
             state_version=facts.state_version,
             campaign_terms=facts.deal.terms,
@@ -99,18 +103,31 @@ class Gateway:
             agency_policy={"commission_rate": facts.deal.commission_rate},
         )
 
-    async def propose(self, deal_id: str, snapshot: ToolSnapshot, *, recovery=False):
+    async def propose(
+        self,
+        deal_id: str,
+        snapshot: ToolSnapshot,
+        *,
+        recovery=False,
+        interpretation=None,
+    ):
         context = self.context_from_snapshot(deal_id, snapshot)
+        context = context.model_copy(update={"interpretation": interpretation})
+        lock = Lock()
         calls = []
         attempts = 0
 
         def tools(name, arguments):
             nonlocal attempts
-            attempts += 1
-            if attempts > 6:
-                raise ValueError("Tool call limit reached")
+            with lock:
+                attempts += 1
+                if attempts > 6:
+                    raise ValueError("Tool call limit reached")
             result = invoke(snapshot, name, arguments)
-            calls.append(name)
+            with lock:
+                calls.append(name)
+                if trace := current.get():
+                    trace.tools.append(name)
             return result
 
         method = self.adapter.recover_deal if recovery else self.adapter.negotiate

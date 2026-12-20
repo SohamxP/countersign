@@ -8,6 +8,7 @@ from typing import Any
 
 from app.ai.errors import AIGuardrailViolation
 from app.engines.policy import RECIPIENTS
+from app.orchestration.turn import Turn, request_amount
 from app.schemas.contracts import NegotiationContext, Proposal
 
 _PLACEHOLDER_PATTERNS = (
@@ -60,11 +61,6 @@ _AVAILABILITY_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 
-_HISTORY_ACCEPTANCE_RE = re.compile(
-    r"\b(i accept|we accept|we approve|agreed)\b", re.IGNORECASE
-)
-
-
 def _to_decimal(raw: Any) -> Decimal | None:
     if raw is None or isinstance(raw, bool):
         return None
@@ -74,13 +70,6 @@ def _to_decimal(raw: Any) -> Decimal | None:
         return Decimal(str(raw))
     except Exception:
         return None
-
-
-def _has_history_acceptance(context: NegotiationContext) -> bool:
-    return any(
-        _HISTORY_ACCEPTANCE_RE.search(msg.content)
-        for msg in context.conversation_history
-    )
 
 
 def _amount_in_text(amount: Decimal, text: str) -> bool:
@@ -95,7 +84,28 @@ def _amount_in_text(amount: Decimal, text: str) -> bool:
         else:
             variants.add(f"{int(val):,}")
     pattern = "|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True))
-    return bool(re.search(rf"(?<!\d)(?:{pattern})(?!\d)", text))
+    return bool(re.search(rf"(?<!\d)(?:{pattern})(?!\d|[.]\d)", text))
+
+
+def _consistent_money(draft, currency, amount):
+    """Reject conflicting currency or amount quotes in a live offer."""
+    amounts = re.findall(
+        r"(?:\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b|[$€£₹])\s*(\d[\d,]*(?:\.\d+)?)",
+        draft,
+        re.I,
+    )
+    codes = re.findall(r"\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY)\b", draft.upper())
+    symbols = {"€": "EUR", "£": "GBP", "₹": "INR"}
+    return (
+        (
+            currency in draft.upper()
+            or ("$" in draft and currency == "USD")
+            or any(mark in draft and currency == code for mark, code in symbols.items())
+        )
+        and all(code == currency for code in codes)
+        and all(mark not in draft or currency == code for mark, code in symbols.items())
+        and all(Decimal(value.replace(",", "")) == amount for value in amounts)
+    )
 
 
 def check_brand_confidentiality_leaks(
@@ -124,7 +134,7 @@ def check_brand_confidentiality_leaks(
     if rate is not None and rate > 0:
         pct = rate * Decimal("100")
         pct_str = str(int(pct)) if pct == pct.to_integral_value() else str(pct.normalize())
-        if re.search(rf"(?<!\d){re.escape(pct_str)}\s*(?:%|percent)\b", draft, re.IGNORECASE):
+        if re.search(rf"(?<!\d){re.escape(pct_str)}\s*(?:%|percent\b)", draft, re.IGNORECASE):
             leaks.append(
                 f"brand-facing draft discloses internal agency commission rate ({pct_str}%)"
             )
@@ -302,7 +312,49 @@ def evaluate_proposal_guardrails(
     if check_brand_leaks:
         violations.extend(check_brand_confidentiality_leaks(proposal, context, results))
 
-    if _UNFOUNDED_ACCEPTANCE_RE.search(draft) and not _has_history_acceptance(context):
+    if isinstance(context, Turn) and not recovery:
+        if context.stage == "CREATOR_MATCHED" and proposal.action == "pitch":
+            if re.search(
+                r"\b(?:thanks?|thank you)\b.{0,48}\b(?:offer|propos\w*|reaching out)|\byour (?:offer|proposal)",
+                draft,
+                re.I,
+            ):
+                violations.append(
+                    "Brand originated the offer. Introduce it to the creator."
+                )
+            if proposal.proposed_budget != context.campaign_terms.budget:
+                violations.append("Pitch must match authorized budget")
+        if context.interpretation:
+            requested = request_amount(context)
+            if proposal.action == "counteroffer" and (
+                requested is None
+                or proposal.recipient != "brand"
+                or proposal.proposed_budget != requested
+            ):
+                violations.append(
+                    "Counteroffer must match a grounded request to the brand"
+                )
+            if proposal.action == "pitch":
+                violations.append("Do not repeat a pitch after a reply")
+        if context.interpretation or context.stage == "CREATOR_MATCHED":
+            if is_offer_action and (
+                proposal.proposed_budget is None
+                or proposal.currency != context.campaign_terms.currency
+                or not _amount_in_text(proposal.proposed_budget, draft)
+                or not _consistent_money(draft,proposal.currency,proposal.proposed_budget)
+                or proposal.max_exclusivity_days
+                not in (None, context.campaign_terms.exclusivity_days)
+            ):
+                violations.append(
+                    "Use exact gross amount, currency and unchanged terms"
+                )
+            if re.search(
+                r"\b(?:agreed|accepted|confirmed|finalized|approved|booked)\b",
+                draft,
+                re.I,
+            ):
+                violations.append("Do not claim agreement in an offer or clarification")
+    if _UNFOUNDED_ACCEPTANCE_RE.search(draft):
         violations.append(
             "draft claims confirmation or acceptance not supported by conversation history"
         )

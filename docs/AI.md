@@ -45,13 +45,13 @@ flowchart LR
 | `AI_ADAPTER_FACTORY` | `app.ai.adapter:create_adapter` | Backend loader path (`app.<module>:<factory>`) |
 | `OPENROUTER_API_KEY` | *(required in live mode)* | OpenRouter API key (server-side only; never commit or log) |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | Must remain on `https://openrouter.ai/` |
-| `OPENROUTER_MODELS` | `google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-lightning:free` | Ordered fallback list of allowlisted `:free` models |
-| `OPENROUTER_PRIMARY_MODEL` | `google/gemma-4-31b-it:free` | Legacy primary key (used only if `OPENROUTER_MODELS` is unset) |
-| `OPENROUTER_FALLBACK_MODEL` | `google/gemma-4-26b-a4b-it:free` | Legacy fallback key (used only if `OPENROUTER_MODELS` is unset) |
+| `OPENROUTER_MODELS` | `nvidia/nemotron-3.5-lightning:free` | Ordered fallback list of allowlisted `:free` models |
+| `OPENROUTER_PRIMARY_MODEL` | `nvidia/nemotron-3.5-lightning:free` | Legacy primary key (used only if `OPENROUTER_MODELS` is unset) |
+| `OPENROUTER_FALLBACK_MODEL` | `nvidia/nemotron-3.5-lightning:free` | Legacy fallback key (used only if `OPENROUTER_MODELS` is unset) |
 | `AI_NEGOTIATION_MODE` | `prefetch` | `prefetch` (1 LLM call, tool prefetch) or `agentic` (multi-turn tool loop) |
 | `AI_RECOVERY_MODE` | `prefetch` | `prefetch` (1 LLM call, tool prefetch) or `agentic` |
-| `AI_TIMEOUT` | `60` | Per-request OpenAI client timeout (seconds) |
-| `AI_MAX_RETRIES` | `2` | Bounded retries for timeout/connection/5xx (each consumes quota) |
+| `AI_TIMEOUT` | `11` | Per-request OpenAI client timeout (seconds) |
+| `AI_MAX_RETRIES` | `1` | Bounded retries for timeout/connection/5xx (each consumes quota) |
 | `AI_MAX_TOOL_ITERATIONS` | `4` | Max LLM tool turns when running in `agentic` mode |
 | `AI_MAX_TOOL_CALLS` | `6` | Hard tool call cap (clamped to `Gateway.propose`'s limit of 6) |
 | `AI_DAILY_REQUEST_BUDGET` | `45` | UTC daily request budget (leaves headroom under 50/day free cap) |
@@ -119,7 +119,7 @@ Set these server-side environment variables in the Render dashboard (never commi
 - `AI_NEGOTIATION_MODE=prefetch`
 - `AI_RECOVERY_MODE=prefetch`
 - `OPENROUTER_API_KEY=<your key>`
-- `OPENROUTER_MODELS=google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-lightning:free`
+- `OPENROUTER_MODELS=nvidia/nemotron-3.5-lightning:free`
 
 ## Troubleshooting
 
@@ -132,3 +132,39 @@ Set these server-side environment variables in the Render dashboard (never commi
 ## Privacy Note
 
 Free OpenRouter endpoints may log prompts. **Use synthetic data only** for all development, testing, smoke checks, and evaluations.
+
+## Integrated live negotiation handoff
+
+The original database recorded an objection, a completed job and four prefetch tools. A controlled repeated pitch reproduced that exact failure pattern. The strategist previously saw the original budget and allowed pitch even after a reply. The orchestration layer discarded a repeated pitch, then staged no proposal. The historical model output was unavailable, so other rejected actions remain possible.
+
+The private Turn context carries the latest sender, message, inferred terms, current stage, recent decisions and latest approved offer. It preserves the public API. Prefetch reads independent snapshot facts concurrently. A single, currency-grounded monetary objection within constraints can request brand approval. A revised brand quote also goes back to the brand for explicit authorization. Unsupported scope, ambiguous amounts, mixed changes and conditions require clarification. A creator-facing raise requires verified brand acceptance. Both original acceptance records and manager approval remain mandatory for confirmation. See the exact acceptance grammar in backend/app/orchestration/acceptance.py. The seeded demo still uses fitness and Instagram. It has no separate agency gross cap unless configured in deal facts.
+
+Activity uses the existing provider, model, token, latency, tools and summary fields. The summary reports request attempts, retries, switches, intent, proposed action and recipient, blockers and fallback codes when available. Missing model metadata remains unreported. No UI changes required. Time limits in seconds are 11 per request, 25 per gateway call, 52 per message job and 60 per lease. One transient retry is allowed. A 429 or exhausted quota stops the live job. Check the provider's remaining free allowance independently because the local process counters reset on restart. Never restart to evade a limit.
+
+### Reproduce locally
+
+Use a fresh local PostgreSQL database with no competing worker. Run from the repository root with the virtual environment activated. Put OPENROUTER_API_KEY only in the ignored local .env. Check the available quota before each live run.
+
+```sh
+createdb dealpilot_ai_verify
+export DATABASE_URL=postgresql:///dealpilot_ai_verify
+alembic upgrade head
+export AI_MODE=live AI_ADAPTER_FACTORY=app.ai.adapter:create_adapter
+export OPENROUTER_MODELS=nvidia/nemotron-3.5-lightning:free
+export ZERO_COST_MODE=true AI_DEV_CACHE=false AI_TIMEOUT=11 AI_MAX_RETRIES=1
+export AI_NEGOTIATION_MODE=prefetch AI_RECOVERY_MODE=prefetch
+export DEMO_MODE=true DEMO_WORKER=true DEMO_ACCESS_KEY='' RENDER=false
+export AI_DAILY_REQUEST_BUDGET=10 RECOVERY_IDLE_HOURS=99999
+PYTHONPATH=backend python evaluation/live_workflow.py
+# Optional second scenario with manual recovery, only with remaining quota
+UNSEEN=1 PYTHONPATH=backend python evaluation/live_workflow.py
+```
+
+The runner prompts for every simulated manager decision. Inspect the draft, amount and recipient before typing approve. It leaves synthetic records in place. Use the existing database without recreating it for subsequent tests. Never use this runner on Supabase.
+
+### Evidence and limits
+
+- The isolated Nemotron run extracted all seven brief fields and produced a creator pitch in 8,081 ms using two requests. The reply was interpreted as object. A 25,862 ms attempt timed out and the next stopped after 1,221 ms with quota_exhausted. Five requests recorded overall. This was before adding the hard provider deadline and preventing replay after a terminal adapter error. Live counteroffer, confirmation, held-out scenario and recovery remain unverified. No external 429 was established.
+- Two local PostgreSQL workflows with mocked inference confirmed USD 6,500 and USD 6,734.25 after repeated-pitch repair, policy checks, explicit acceptances and manager decisions.
+- Run `python -m pytest -q backend/tests/ai/test_turns.py` for seven development and eleven held-out policy cases. These supply interpretations explicitly. They do not score model language understanding.
+- `python evaluation/run_eval.py --mode mock` uses expected labels to construct mock replies. Across 65 fixtures, extraction and intent each matched 15/15, recipient 25/25, negotiation action 23/25, valid counteroffer 6/7, policy blocked 0/25 and recovery action 10/10. This is an orchestration check with zero provider requests. No model weights were changed.

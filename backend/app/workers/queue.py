@@ -5,6 +5,7 @@ import logging
 from datetime import timedelta
 from time import monotonic
 
+from app.orchestration.diagnostics import Trace, current
 from app.models import agent_runs, deals, jobs, workspaces
 from app.orchestration.adapters import Gateway
 from app.orchestration.demo import process, stage
@@ -47,13 +48,22 @@ async def claim(sessions):
             .values(
                 status="running",
                 attempts=job.attempts + 1,
-                lease_until=func.now() + timedelta(seconds=30),
+                lease_until=func.now() + timedelta(seconds=60),
             )
             .returning(jobs),
         )
 
 
 async def finish(sessions, claim_row, gateway=None, message_gateway=None):
+    trace = Trace()
+    token = current.set(trace)
+    try:
+        return await _finish(sessions, claim_row, gateway, message_gateway, trace)
+    finally:
+        current.reset(token)
+
+
+async def _finish(sessions, claim_row, gateway, message_gateway, trace):
     proposal_only = (claim_row.payload or {}).get("kind") in {"recover", "negotiate"}
     injected = message_gateway is not None and not proposal_only
     proposal_gateway = message_gateway if message_gateway is not None else gateway
@@ -74,16 +84,28 @@ async def finish(sessions, claim_row, gateway=None, message_gateway=None):
             if result:
                 proposal, tools = result
         except Exception as exc:  # noqa: BLE001 - adapter failures use bounded retries below
+            if trace.requests and not trace.stopped:
+                trace.stopped = (
+                    "gateway_timeout"
+                    if isinstance(exc, TimeoutError)
+                    else "adapter_error"
+                )
             log.warning("Proposal unavailable (%s)", type(exc).__name__)
     if injected and claim_row.attempts <= MAX_ATTEMPTS:
         try:
-            # Stay within the existing 30-second job lease, including two
+            # Stay within the 60-second job lease, including two
             # sequential model calls. Writeback checks the lease again.
-            async with asyncio.timeout(25):
+            async with asyncio.timeout(52):
                 prepared = await live.prepare(sessions, claim_row, message_gateway)
             if prepared:
                 tools = prepared.tools
         except Exception as exc:  # noqa: BLE001
+            if trace.requests and not trace.stopped:
+                trace.stopped = (
+                    "gateway_timeout"
+                    if isinstance(exc, TimeoutError)
+                    else "adapter_error"
+                )
             log.warning("Message adapter unavailable (%s)", type(exc).__name__)
     async with sessions.begin() as session:
         job = await fetch(
@@ -93,7 +115,7 @@ async def finish(sessions, claim_row, gateway=None, message_gateway=None):
                 jobs.c.id == claim_row.id,
                 jobs.c.status == "running",
                 jobs.c.attempts == claim_row.attempts,
-                jobs.c.lease_until > func.now(),
+                jobs.c.lease_until > func.clock_timestamp(),
             )
             .with_for_update(),
         )
@@ -105,11 +127,16 @@ async def finish(sessions, claim_row, gateway=None, message_gateway=None):
             .where(deals.c.id == job.deal_id)
             .with_for_update(),
         )
+        # Locks may have waited beyond the lease. now() is transaction-start time.
+        if await session.scalar(select(func.clock_timestamp())) >= job.lease_until:
+            return
         status, error = "completed", None
         if job.attempts > MAX_ATTEMPTS:
             status, error = "failed", "attempt_limit"
         elif row.state_version != (job.payload or {}).get("version"):
             status, error = "failed", "stale_version"
+        elif trace.stopped:
+            status, error = "failed", trace.stopped
         else:
             try:
                 async with session.begin_nested():
@@ -135,13 +162,20 @@ async def finish(sessions, claim_row, gateway=None, message_gateway=None):
                 workspace_id=job.workspace_id,
                 deal_id=job.deal_id,
                 task=task,
-                provider="injected-adapter" if uses_adapter else "local-demo",
-                model="unreported" if uses_adapter else "scripted",
+                provider="openrouter"
+                if trace.requests
+                else ("injected-adapter" if uses_adapter else "local-demo"),
+                model=",".join(trace.models)
+                or ("unreported" if uses_adapter else "scripted"),
+                input_tokens=trace.input_tokens,
+                output_tokens=trace.output_tokens,
                 latency_ms=round((monotonic() - started) * 1000),
-                tools=list(tools),
+                tools=list(tools or trace.tools),
                 outcome=status,
                 error_code=error,
-                summary={
+                summary=trace.summary() + " " + (error or status)
+                if uses_adapter
+                else {
                     "completed": "Simulation processed.",
                     "queued": "Simulation retry scheduled.",
                     "failed": "Simulation stopped.",
@@ -181,7 +215,9 @@ async def worker(sessions, idle_hours, concurrency, adapter=None):
         for index in range(min(2, concurrency)):
             group.create_task(
                 consume(
-                    sessions, gateway, idle_hours if index == 0 else None,
+                    sessions,
+                    gateway,
+                    idle_hours if index == 0 else None,
                     message_gateway,
                 )
             )

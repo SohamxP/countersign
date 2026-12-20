@@ -1,6 +1,6 @@
 """Take a snapshot, release the connection, and obtain a proposal for later validation."""
 
-from app.models import deals, messages
+from app.models import deals, messages, pending_actions
 from app.orchestration.demo import candidates, review_context
 from app.orchestration.store import fetch, scoped
 from app.schemas.contracts import ConversationMessage, IncomingEmail, Proposal
@@ -45,12 +45,41 @@ async def _snapshot(db, row):
         )
         for m in (await db.execute(query)).mappings()
     )
+    actions = (
+        await db.execute(
+            scoped(pending_actions, row.workspace_id)
+            .where(pending_actions.c.deal_id == row.id)
+            .order_by(pending_actions.c.deal_version.desc())
+        )
+    ).mappings()
+    decisions = []
+    found_offer = False
+    for action in actions:
+        approved = action.status == "approved" and action.action in {
+            "pitch",
+            "counteroffer",
+        }
+        if len(decisions) < 5 or (approved and not found_offer):
+            decisions.append(
+                {
+                    "version": action.deal_version,
+                    "status": action.status,
+                    "action": action.action,
+                    **{
+                        key: action.proposal.get(key)
+                        for key in ("recipient", "proposed_budget", "currency")
+                    },
+                }
+            )
+        found_offer |= approved
+        if found_offer and len(decisions) >= 5:
+            break
     return ToolSnapshot(
+        decisions=tuple(decisions),
         context=review_context(row, profiles),
         history=history,
         alternatives=tuple(c for c in profiles if c.creator_id != row.creator_id),
     )
-
 
 
 async def snapshot(sessions, job):
