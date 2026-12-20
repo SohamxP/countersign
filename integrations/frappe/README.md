@@ -4,14 +4,14 @@ Frappe CRM → authenticated Frappe POST → FastAPI → PostgreSQL. FastAPI own
 
 ## Local installation
 
-Use [official CRM](https://github.com/frappe/crm) and [Bench installation guidance](https://docs.frappe.io/crm/introduction/installation). Match both branches to version-15. Tested the server on native Apple Silicon Linux ARM64 in Docker with frappe/erpnext:v15 (Frappe 15.131.1, Python 3.11), CRM 15.1.3 at 08b7c75, MariaDB 10.11 and Redis. ERPNext isn't required on the site. Browser assets and dashboards remain unverified.
+Use [official CRM](https://github.com/frappe/crm) and [Bench installation guidance](https://docs.frappe.io/crm/introduction/installation), on the develop branch of both Frappe and CRM. We verified the full browser flow on a local develop bench with Python 3.14 and MariaDB: email, CRM deal, review in Countersign, and sync to Won. This is the bench used in the demo video.
 
-On a fresh development machine with Bench, Python 3.11, MariaDB, Redis, Node and Yarn available, run the following from outside the Countersign repository. Skip site creation and CRM installation on an existing compatible development site. Use a separate disposable site for smoke tests. Keep outgoing mail disabled and avoid connecting mail accounts or automations.
+On a fresh development machine with Bench, Python 3.14, MariaDB, Redis, Node and Yarn available, run the following from outside the Countersign repository. Skip site creation and CRM installation on an existing compatible development site. Use a separate disposable site for smoke tests. Keep outgoing mail disabled and avoid connecting mail accounts or automations.
 
 ```sh
-bench init --frappe-branch version-15 --python python3.11 crm-bench
+bench init --frappe-branch develop --python python3.14 crm-bench
 cd crm-bench
-bench get-app --branch version-15 https://github.com/frappe/crm.git
+bench get-app --branch develop https://github.com/frappe/crm.git
 bench new-site crm.localhost
 bench --site crm.localhost set-config mute_emails 1
 bench --site crm.localhost install-app crm

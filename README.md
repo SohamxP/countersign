@@ -35,7 +35,7 @@ The optional [Frappe CRM bridge](integrations/frappe/README.md) runs separately.
 
 A received email in the configured account becomes a Frappe Communication. The bridge submits its text to Countersign, waits for the worker, then links the Communication to a CRM Deal. The manager reviews drafts in the portal and selects **Sync from Countersign** to refresh the CRM stage, approval status and budget snapshot. A proposed amount can differ from the authorized budget. Only a confirmed offer moves a confirmed deal to **Won**.
 
-1. Start the [scripted backend and Vue client](#local-setup). Use synthetic mail only. Follow the [Frappe v15 installation](integrations/frappe/README.md#local-installation) on a disposable site. For an existing installation, run `bench --site crm.localhost migrate`.
+1. Start the [scripted backend and Vue client](#local-setup). Use synthetic mail only. Follow the [Frappe CRM installation](integrations/frappe/README.md#local-installation) (develop branch) on a disposable site. For an existing installation, run `bench --site crm.localhost migrate`.
 2. Set `DEALPILOT_URL=http://127.0.0.1:8000` and `DEALPILOT_PORTAL_URL=http://localhost:5173` in the Bench process environment. Restart Bench. Configure the [loopback test mailbox and manager](integrations/frappe/README.md#inbound-email-and-portal-review) with outgoing mail disabled.
 3. Send the default synthetic brief and run `bench --site crm.localhost execute dealpilot_bridge.inbox.pull`. As the configured manager, open the linked deal, choose **Review in Countersign** and confirm the workspace change. Never share the temporary link. It carries a workspace bearer in its fragment, which the portal removes before prompting.
 
