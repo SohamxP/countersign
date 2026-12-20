@@ -293,10 +293,14 @@ def test_inbox_filter(bridge, local, field, value):
     doc.db_set.assert_not_called()
 
 
-def test_inbox_redelivery(bridge, local):
+def test_inbox_redelivery(bridge, local, monkeypatch):
     import json
 
     inbox, doc = local
+    linked = []
+    monkeypatch.setattr(inbox, "organization_for", lambda sender: "Example")
+    monkeypatch.setattr(inbox, "contact_for", lambda doc: "contact")
+    monkeypatch.setattr(inbox, "link_parties", lambda *args: linked.append(args))
     _, f, conn, docs = bridge
     f.session.user = "fetcher"
     conn.getresponse.side_effect = [session()] + [
@@ -317,6 +321,7 @@ def test_inbox_redelivery(bridge, local):
     assert events[0]["body"] == "Hello & welcome"
     assert events[0]["received_at"] == "2026-12-19T18:00:00Z"
     assert list(docs) == ["d"]
+    assert linked == [("crm-1", "Example", "contact")] * 2
     doc.db_set.assert_called_with(
         {"reference_doctype": "CRM Deal", "reference_name": "crm-1"}
     )
