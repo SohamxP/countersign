@@ -48,7 +48,7 @@ const menu = [
   <DesktopShell>
     <template #sidebar>
       <Sidebar>
-        <SidebarHeader title="DealPilot" subtitle="Demo Manager" :menu-items="menu" />
+        <SidebarHeader title="Countersign" subtitle="Demo Manager" :menu-items="menu" />
         <!-- The header brings its own gutter. Everything below shares this one. -->
         <div class="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-1.5">
           <SidebarItem

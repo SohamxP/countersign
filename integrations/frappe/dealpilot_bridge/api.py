@@ -31,7 +31,7 @@ def rpc(fn):
                 or not roles.intersection(frappe.get_roles(user))
                 or not frappe.has_permission(crm.DT, "write")
             ):
-                raise BridgeError("DealPilot access denied")
+                raise BridgeError("Countersign access denied")
             client, slot = client_for(user)
             if fn.__name__ == "start_session":
                 return fn(client, slot)
@@ -43,7 +43,7 @@ def rpc(fn):
         frappe.db.rollback()
         frappe.clear_messages()
         frappe.local.response.http_status_code = (
-            403 if message == "DealPilot access denied" else 400
+            403 if message == "Countersign access denied" else 400
         )
         return {"error": message}
 
@@ -78,7 +78,7 @@ def require_local_api():
         "http://127.0.0.1:8000",
         "http://dp-api:8000",
     }:
-        raise BridgeError("Local DealPilot API required")
+        raise BridgeError("Local Countersign API required")
 
 
 @rpc
@@ -86,12 +86,12 @@ def portal_link(client, deal_id):
     """Hand the manager's workspace to the portal in a URL fragment, never a query."""
     require_local_api()
     if not client.token:
-        raise BridgeError("Start a DealPilot session first")
+        raise BridgeError("Start a Countersign session first")
     portal = os.environ.get("DEALPILOT_PORTAL_URL", os.environ["DEALPILOT_URL"]).rstrip(
         "/"
     )
     if not re.fullmatch(r"http://(?:localhost|127[.]0[.]0[.]1):(?:5173|8000)", portal):
-        raise BridgeError("Local DealPilot portal required")
+        raise BridgeError("Local Countersign portal required")
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}", client.token):
         raise BridgeError("Invalid demo session")
     client.deal(identifier(deal_id))  # enforce backend workspace ownership

@@ -4,7 +4,7 @@ import type { Message } from "../api/types";
 import { dateTime } from "../lib/format";
 import EmptyState from "./EmptyState.vue";
 
-const SENDERS = { brand: "Brand", creator: "Creator", manager: "You, via DealPilot" };
+const SENDERS = { brand: "Brand", creator: "Creator", manager: "You, via Countersign" };
 
 /** Server order is kept: fixture timestamps are not reliable for sorting. */
 defineProps<{ messages: Message[] }>();

@@ -28,8 +28,8 @@ REVIEW_SCRIPT = """class CRMDeal {
     if (!this.doc.custom_dealpilot_id) return
     this.actions = [
       ...(this.actions || []).filter(action => !action.dealpilot),
-      { dealpilot: true, label: __('Sync from DealPilot'), icon: 'lucide-refresh-cw', onClick: () => this.sync() },
-      { dealpilot: true, label: __('Review in DealPilot'), icon: 'lucide-external-link', primary: true, onClick: () => this.review() },
+      { dealpilot: true, label: __('Sync from Countersign'), icon: 'lucide-refresh-cw', onClick: () => this.sync() },
+      { dealpilot: true, label: __('Review in Countersign'), icon: 'lucide-external-link', primary: true, onClick: () => this.review() },
     ]
   }
   async sync() {
@@ -38,7 +38,7 @@ REVIEW_SCRIPT = """class CRMDeal {
       await this.call('dealpilot_bridge.api.sync', { deal_id: this.doc.custom_dealpilot_id })
       window.location.reload()
     } catch (error) {
-      this.toast.error(__('DealPilot is unavailable. Try again.'))
+      this.toast.error(__('Countersign is unavailable. Try again.'))
     }
   }
   async review() {
@@ -52,7 +52,7 @@ REVIEW_SCRIPT = """class CRMDeal {
       tab.location = url
     } catch (error) {
       tab?.close()
-      this.toast.error(__('DealPilot is unavailable. Try again.'))
+      this.toast.error(__('Countersign is unavailable. Try again.'))
     }
   }
 }
@@ -66,7 +66,7 @@ def install():
         fields.append(
             {
                 "fieldname": PREFIX + key,
-                "label": "DealPilot " + label,
+                "label": "Countersign " + label,
                 "fieldtype": "Int" if key == "version" else "Data",
                 "insert_after": fields[-1]["fieldname"] if fields else "status",
                 "read_only": 1,
@@ -112,7 +112,7 @@ def guard(doc, method=None):
         doc.get(k) != old.get(k)
         for k in ["status", "owner", *(PREFIX + k for k in FIELDS)]
     ):
-        frappe.throw("Refresh linked fields and stage through DealPilot.")
+        frappe.throw("Refresh linked fields and stage through Countersign.")
 
 
 def snapshot(data, activity):

@@ -34,7 +34,7 @@ async function start() {
       @submit.prevent="start"
     >
       <p class="title-display flex items-baseline text-3xl">
-        DealPilot<span class="ml-1 size-1.5 rounded-full bg-accent" aria-hidden="true" />
+        Countersign<span class="ml-1 size-1.5 rounded-full bg-accent" aria-hidden="true" />
       </p>
       <div class="flex flex-col gap-1">
         <h1 class="label-mono font-medium text-ink-gray-9">Start a demo session</h1>

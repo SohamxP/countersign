@@ -1,7 +1,7 @@
 [project]
 name = "dealpilot_bridge"
 version = "0.1.0"
-description = "DealPilot server-side bridge for Frappe CRM"
+description = "Countersign server-side bridge for Frappe CRM"
 requires-python = ">=3.10"
 
 [build-system]

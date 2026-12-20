@@ -28,7 +28,7 @@ def received(doc, method=None):
         doc.db_set({"reference_doctype": crm.DT, "reference_name": deal})
     except Exception:  # noqa: BLE001 - keep the email even when DealPilot is down
         frappe.log_error(
-            "DealPilot inbox ingest failed",
+            "Countersign inbox ingest failed",
             message="Check local configuration and job status before retrying.",
             reference_doctype=doc.doctype,
             reference_name=doc.name,

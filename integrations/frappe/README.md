@@ -1,4 +1,4 @@
-# DealPilot Bridge for Frappe CRM
+# Countersign Bridge for Frappe CRM
 
 Frappe CRM → authenticated Frappe POST → FastAPI → PostgreSQL. FastAPI owns negotiation, matching, money, jobs and decisions. CRM owns contacts, organizations, presentation, the inbound mailbox and a refreshable deal snapshot. The Vue portal is where the manager decides. No outgoing email, inbound webhook, background sync or new backend route. Use synthetic data only.
 
@@ -6,7 +6,7 @@ Frappe CRM → authenticated Frappe POST → FastAPI → PostgreSQL. FastAPI own
 
 Use [official CRM](https://github.com/frappe/crm) and [Bench installation guidance](https://docs.frappe.io/crm/introduction/installation). Match both branches to version-15. Tested the server on native Apple Silicon Linux ARM64 in Docker with frappe/erpnext:v15 (Frappe 15.131.1, Python 3.11), CRM 15.1.3 at 08b7c75, MariaDB 10.11 and Redis. ERPNext isn't required on the site. Browser assets and dashboards remain unverified.
 
-On a fresh development machine with Bench, Python 3.11, MariaDB, Redis, Node and Yarn available, run the following from outside DealPilot. Skip site creation and CRM installation on an existing compatible development site. Use a separate disposable site for smoke tests. Keep outgoing mail disabled and avoid connecting mail accounts or automations.
+On a fresh development machine with Bench, Python 3.11, MariaDB, Redis, Node and Yarn available, run the following from outside the Countersign repository. Skip site creation and CRM installation on an existing compatible development site. Use a separate disposable site for smoke tests. Keep outgoing mail disabled and avoid connecting mail accounts or automations.
 
 ```sh
 bench init --frappe-branch version-15 --python python3.11 crm-bench
@@ -79,7 +79,7 @@ Prefix every suffix below with `custom_dealpilot_`. Data fields preserve decimal
 
 | Suffix | Source |
 |---|---|
-| id | Unique DealPilot ID used for upsert |
+| id | Unique Countersign deal ID used for upsert |
 | brand | Optional CRM label supplied on sync, absent from DealView |
 | creator | Selected creator_id |
 | gross, currency | Latest proposed or confirmed offer, otherwise campaign budget and currency |
@@ -93,12 +93,12 @@ Native stage is Won for CONFIRMED or COMPLETED with a confirmed offer, Ready to 
 
 ### Inbound email and portal review
 
-Optional. An email that arrives in one configured CRM Email Account starts the DealPilot workflow:
+Optional. An email that arrives in one configured CRM Email Account starts the Countersign workflow:
 
 1. Frappe fetches the email and saves a Communication.
 2. `dealpilot_bridge.inbox.received` sends the plain-text body to `/api/inbox/ingest` as the inbox user, waits for the job, and syncs a CRM Deal.
-3. The bridge links the deal to a CRM Organization (the one whose website matches the sender's domain, else a new one) and to the sender's Contact (matched by email, else new). It copies the contact's email and mobile number and sets the deal value and currency from DealPilot's terms. The email is linked to the deal, so it shows in the deal's timeline.
-4. On the CRM Deal, **Review in DealPilot** opens the portal on the same deal and workspace. **Sync from DealPilot** refreshes the snapshot after a decision.
+3. The bridge links the deal to a CRM Organization (the one whose website matches the sender's domain, else a new one) and to the sender's Contact (matched by email, else new). It copies the contact's email and mobile number and sets the deal value and currency from Countersign's terms. The email is linked to the deal, so it shows in the deal's timeline.
+4. On the CRM Deal, **Review in Countersign** opens the portal on the same deal and workspace. **Sync from Countersign** refreshes the snapshot after a decision.
 
 Only a manager with access to the backend deal can request a link. The portal removes the token fragment before asking to use the workspace in this tab. Never share links or log responses. Use a local API on port 8000 (localhost, 127.0.0.1 or dp-api) and a trusted HTTP portal on localhost or 127.0.0.1, port 5173 or 8000. Sign in as the configured inbox manager.
 

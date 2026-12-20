@@ -13,7 +13,7 @@ class BridgeError(Exception):
 
 def identifier(value):
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
-        raise BridgeError("Invalid DealPilot ID")
+        raise BridgeError("Invalid Countersign deal ID")
     return value
 
 
@@ -51,7 +51,7 @@ class Client:
             or parsed.query
             or parsed.fragment
         ):
-            raise BridgeError("Invalid DealPilot origin")
+            raise BridgeError("Invalid Countersign origin")
         if parsed.scheme == "https":
             self.connection = HTTPSConnection
         elif origin in {
@@ -74,7 +74,7 @@ class Client:
         elif self.token:
             headers["Authorization"] = "Bearer " + self.token
         else:
-            raise BridgeError("Start a DealPilot session")
+            raise BridgeError("Start a Countersign session")
         for attempt in range(2):
             conn = self.connection(self.host, timeout=12)
             try:
@@ -90,9 +90,11 @@ class Client:
                 if res.status == 409:
                     raise BridgeError("Conflict or stale version. Refresh the deal.")
                 if res.status in (401, 403, 404):
-                    raise BridgeError("DealPilot access denied or resource unavailable")
+                    raise BridgeError(
+                        "Countersign access denied or resource unavailable"
+                    )
                 if res.status not in (502, 503, 504):
-                    raise BridgeError("DealPilot rejected the request")
+                    raise BridgeError("Countersign rejected the request")
             except (OSError, HTTPException, ValueError):
                 pass
             finally:
@@ -101,7 +103,7 @@ class Client:
                 raise BridgeError("Outcome unknown. Refresh before repeating a change.")
             if not attempt:
                 time.sleep(0.25)
-        raise BridgeError("DealPilot unavailable")
+        raise BridgeError("Countersign unavailable")
 
     def start(self, key):
         data = self._call("/demo/sessions", {}, key)

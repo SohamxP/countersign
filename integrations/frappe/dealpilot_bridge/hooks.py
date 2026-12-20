@@ -1,7 +1,7 @@
 app_name = "dealpilot_bridge"
-app_title = "DealPilot Bridge"
-app_publisher = "DealPilot"
-app_description = "Server-side DealPilot integration"
+app_title = "Countersign Bridge"
+app_publisher = "Countersign"
+app_description = "Server-side Countersign integration"
 app_email = "dev@example.test"
 required_apps = ["crm"]
 after_install = "dealpilot_bridge.crm.install"

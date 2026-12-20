@@ -1,4 +1,4 @@
-# DealPilot frontend
+# Countersign frontend
 
 Vue 3, TypeScript and Vite, with [Frappe UI](https://ui.frappe.io) components and Tailwind CSS.
 The app calls the backend with relative `/api` URLs only.

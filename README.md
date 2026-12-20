@@ -1,8 +1,10 @@
-# DealPilot
+# Countersign
 
 **OVO Hack 48 · Negotiation track** · [Open the live demo](https://dealpilot-1lgi.onrender.com/) · [Release evidence](docs/RELEASE.md)
 
-DealPilot helps a talent manager negotiate sponsorships between brands and creators. When a creator asks for USD 6,500 on a USD 6,000 brief, the manager can see who requested the increase, what the brand authorized and which terms still need approval. The same workspace handles missing information and stalled conversations.
+Countersign helps a talent manager negotiate sponsorships between brands and creators. When a creator asks for USD 6,500 on a USD 6,000 brief, the manager can see who requested the increase, what the brand authorized and which terms still need approval. The same workspace handles missing information and stalled conversations.
+
+*Your agent drafts. You countersign.* The agent prepares every message, and nothing is sent until the manager approves it. The project was first called DealPilot. The deployed URL and some internal names still use that name.
 
 **The deployed app runs in scripted mode.** Sign in with the separately supplied demo key. Use the sample emails and replies for repeatable results. The hosted worker makes no model calls. All messages, offers and agreements stay inside the simulation. The free service may take a moment to wake up.
 
@@ -31,11 +33,11 @@ The optional [Frappe CRM bridge](integrations/frappe/README.md) runs separately.
 
 ## Local Frappe CRM email integration
 
-A received email in the configured account becomes a Frappe Communication. The bridge submits its text to DealPilot, waits for the worker, then links the Communication to a CRM Deal. The manager reviews drafts in the portal and selects **Sync from DealPilot** to refresh the CRM stage, approval status and budget snapshot. A proposed amount can differ from the authorized budget. Only a confirmed offer moves a confirmed deal to **Won**.
+A received email in the configured account becomes a Frappe Communication. The bridge submits its text to Countersign, waits for the worker, then links the Communication to a CRM Deal. The manager reviews drafts in the portal and selects **Sync from Countersign** to refresh the CRM stage, approval status and budget snapshot. A proposed amount can differ from the authorized budget. Only a confirmed offer moves a confirmed deal to **Won**.
 
 1. Start the [scripted backend and Vue client](#local-setup). Use synthetic mail only. Follow the [Frappe v15 installation](integrations/frappe/README.md#local-installation) on a disposable site. For an existing installation, run `bench --site crm.localhost migrate`.
 2. Set `DEALPILOT_URL=http://127.0.0.1:8000` and `DEALPILOT_PORTAL_URL=http://localhost:5173` in the Bench process environment. Restart Bench. Configure the [loopback test mailbox and manager](integrations/frappe/README.md#inbound-email-and-portal-review) with outgoing mail disabled.
-3. Send the default synthetic brief and run `bench --site crm.localhost execute dealpilot_bridge.inbox.pull`. As the configured manager, open the linked deal, choose **Review in DealPilot** and confirm the workspace change. Never share the temporary link. It carries a workspace bearer in its fragment, which the portal removes before prompting.
+3. Send the default synthetic brief and run `bench --site crm.localhost execute dealpilot_bridge.inbox.pull`. As the configured manager, open the linked deal, choose **Review in Countersign** and confirm the workspace change. Never share the temporary link. It carries a workspace bearer in its fragment, which the portal removes before prompting.
 
 **Verified locally.** With a simulated Frappe interface and real FastAPI and PostgreSQL, replaying the same email produced one linked deal at USD 6,000 pending approval. The manager could request its portal link. A second workspace was denied. The bridge suite covers approval and confirmed snapshot updates with mocked services. The new mail fetch and buttons have not been verified end to end in a running Frappe browser session.
 
