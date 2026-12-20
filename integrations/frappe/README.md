@@ -98,9 +98,9 @@ Optional. An email that arrives in one configured CRM Email Account starts the D
 1. Frappe fetches the email and saves a Communication.
 2. `dealpilot_bridge.inbox.received` sends the plain-text body to `/api/inbox/ingest` as the inbox user, waits for the job, and syncs a CRM Deal.
 3. The email is linked to that CRM Deal, so it shows in the deal's timeline.
-4. On the CRM Deal, **Review in DealPilot** opens the portal on the same deal and workspace. **Sync from DealPilot** in the deal's menu refreshes the snapshot after a decision.
+4. On the CRM Deal, **Review in DealPilot** opens the portal on the same deal and workspace. **Sync from DealPilot** refreshes the snapshot after a decision.
 
-The portal receives the workspace token in the URL fragment, stores it for that browser tab and removes it from the address bar. Use this only on a local development machine.
+Only a manager with access to the backend deal can request a link. The portal removes the token fragment before asking to use the workspace in this tab. Never share links or log responses. Use a local API on port 8000 (localhost, 127.0.0.1 or dp-api) and a trusted HTTP portal on localhost or 127.0.0.1, port 5173 or 8000. Sign in as the configured inbox manager.
 
 Set these in site config:
 
@@ -110,7 +110,7 @@ bench --site crm.localhost set-config dealpilot_inbox "DealPilot Inbox"
 bench --site crm.localhost set-config dealpilot_inbox_user Administrator  # optional, the default
 ```
 
-Set `DEALPILOT_PORTAL_URL` in the Frappe server environment, for example `http://localhost:5173` for the Vite dev server. Without it the portal link uses `DEALPILOT_URL`.
+Set `DEALPILOT_PORTAL_URL` in the Frappe server environment, for example `http://localhost:5173` for the Vite dev server. Without it the portal link uses `DEALPILOT_URL` if that is a permitted loopback portal serving the Vue app.
 
 For a local test mailbox with no external account, run `tools/local_mail.py`. It accepts SMTP on 127.0.0.1:2525 and serves the same messages over POP3 on 127.0.0.1:2110. Messages stay in memory.
 
@@ -131,7 +131,7 @@ A bench with `maintenance_mode` set in common site config refuses every write fr
 
 ### Access and limits
 
-Sales User, Sales Manager or System Manager with CRM Deal write access required. Creation also requires create access. Only managers can decide. Use a manager account throughout a complete demo. Each site, origin and Frappe user has a separate encrypted bearer in Frappe's password store. There is no cross-user approval delegation or session reset UI. Protect the site's encryption key. Keep the origin fixed per site. Linked records are owner-filtered through Frappe document and list hooks. Trusted administrators, raw SQL reports and custom sharing rules need separate review before multi-tenant use.
+Sales User, Sales Manager or System Manager with CRM Deal write access required. Creation also requires create access. Only managers can decide or request portal links. Use a manager account throughout a complete demo. Each site, origin and Frappe user has a separate encrypted bearer in Frappe's password store. There is no cross-user approval delegation or session reset UI. Protect the site's encryption key. Keep the origin fixed per site. Linked records are owner-filtered through Frappe document and list hooks. Trusted administrators, raw SQL reports and custom sharing rules need separate review before multi-tenant use.
 
 Reads get one retry on transport failure or transient gateway errors. Socket timeout is 12 seconds per attempt. POSTs are never retried automatically. After an uncertain outcome refresh before deciding again. A sync failure cannot roll back a backend decision. Ordinary linked stage and snapshot edits are blocked and never trigger a FastAPI transition.
 
