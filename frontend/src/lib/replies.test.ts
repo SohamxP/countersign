@@ -1,6 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Action, Activity, CampaignTerms, DealView, Proposal } from "../api/types";
-import { agentLabel, aiModeOf } from "./agent";
+import { agentLabel } from "./agent";
+import { ApiClient } from "../api/client";
 import { date } from "./format";
 import { suggestReplies } from "./replies";
 import { REPLY_SCENARIOS } from "./scenarios";
@@ -81,10 +82,16 @@ describe("date", () => {
 });
 
 describe("agent labels", () => {
-  it("reads the mode from the newest run", () => {
-    expect(aiModeOf([])).toBe("unknown");
-    expect(aiModeOf([run("local-demo", "scripted")])).toBe("scripted");
-    expect(aiModeOf([run("local-demo", "scripted"), run("injected-adapter", "unreported")])).toBe("live");
+  it("reads configuration before any jobs and tolerates older servers", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    try {
+      for (const mode of ["live", "scripted", undefined, "unrecognized"]) {
+        fetch.mockResolvedValueOnce(Response.json({ status: "ok", ai_mode: mode }));
+        expect(await ApiClient.aiMode()).toBe(mode === "live" || mode === "scripted" ? mode : "unknown");
+      }
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it("names the provider and model only when they are reported", () => {

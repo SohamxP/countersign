@@ -6,13 +6,6 @@ export type AiMode = "scripted" | "live" | "unknown";
 const SCRIPTED_PROVIDER = "local-demo";
 const UNNAMED = new Set(["injected-adapter", "unreported", "unknown", ""]);
 
-/** The backend has no mode endpoint. Each agent run says which kind of adapter handled it. */
-export function aiModeOf(activity: Activity[]): AiMode {
-  const latest = activity[activity.length - 1];
-  if (!latest) return "unknown";
-  return latest.provider === SCRIPTED_PROVIDER ? "scripted" : "live";
-}
-
 /** Who did the work, in words. Names the provider and model only when the backend reports them. */
 export function agentLabel(activity: Activity) {
   if (activity.provider === SCRIPTED_PROVIDER) return "Scripted demo, no AI model";
@@ -24,5 +17,5 @@ export function agentLabel(activity: Activity) {
 export const MODE_LABELS: Record<AiMode, string> = {
   scripted: "Scripted demo",
   live: "Live AI",
-  unknown: "Simulation",
+  unknown: "Mode unavailable",
 };

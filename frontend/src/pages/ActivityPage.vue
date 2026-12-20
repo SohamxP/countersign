@@ -12,7 +12,7 @@ const mode = useAiMode();
 
 const NOTES = {
   scripted: "The backend is in scripted mode: fixed fixture replies, no AI model.",
-  live: "The backend is in live mode: an AI model handles each job.",
+  live: "Live inference is enabled. Each run shows the model when reported.",
   unknown: "",
 };
 const active = computed(() => jobs.value.filter(isActive));

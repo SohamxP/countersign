@@ -1,9 +1,16 @@
+import { useQuery } from "@tanstack/vue-query";
 import { computed } from "vue";
-import { aiModeOf } from "../lib/agent";
-import { useJobs } from "./useJobs";
+import { ApiClient } from "../api/client";
+import type { AiMode } from "../lib/agent";
 
-/** Scripted or live, read from the newest agent run this session has seen. */
+/** Configuration is independent of the current workspace and previous jobs. */
 export function useAiMode() {
-  const jobs = useJobs();
-  return computed(() => aiModeOf(jobs.value.flatMap((job) => job.result?.activity ?? [])));
+  const { data } = useQuery({
+    queryKey: ["backend-mode"],
+    queryFn: ApiClient.aiMode,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+  return computed<AiMode>(() => data.value ?? "unknown");
 }

@@ -15,9 +15,13 @@ class Health(BaseModel):
     status: Literal["ok"] = "ok"
 
 
+class RuntimeHealth(Health):
+    ai_mode: Literal["scripted", "live"]
+
+
 @router.get("/health")
-async def health() -> Health:
-    return Health()
+async def health(request: Request) -> RuntimeHealth:
+    return RuntimeHealth(ai_mode=request.app.state.settings.ai_mode)
 
 
 @router.get("/ready")

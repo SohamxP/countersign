@@ -19,9 +19,9 @@ function reached(status: JobProgress["status"]) {
 function details(activity: Activity) {
   const tools = activity.tools.length ? activity.tools.join(", ") : "no tools";
   const tokens =
-    activity.input_tokens == null
+    activity.input_tokens == null && activity.output_tokens == null
       ? ""
-      : ` · ${activity.input_tokens} in / ${activity.output_tokens ?? 0} out tokens`;
+      : ` · ${activity.input_tokens ?? "—"} in / ${activity.output_tokens ?? "—"} out tokens`;
   return `${agentLabel(activity)} · ${tools} · ${activity.latency_ms} ms${tokens}`;
 }
 </script>

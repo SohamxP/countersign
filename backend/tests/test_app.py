@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 def test_health_without_database():
     with TestClient(create_app(Settings(database_url=""))) as client:
-        assert client.get("/api/health").json() == {"status": "ok"}
+        assert client.get("/api/health").json() == {"status": "ok", "ai_mode": "scripted"}
         assert client.get("/api/ready").status_code == 503
 
 
@@ -35,7 +35,7 @@ def test_ui_fallback(tmp_path):
     with TestClient(app) as client:
         assert client.get("/deals/one").text == "DealPilot UI"
         assert client.get("/client.js").text == "client"
-        assert client.get("/api/health").json() == {"status": "ok"}
+        assert client.get("/api/health").json() == {"status": "ok", "ai_mode": "scripted"}
         for path in (
             "/api",
             "/api/unknown",
@@ -65,3 +65,11 @@ def test_hosted_demo_gate(enabled, secret, supplied, expected):
         assert response.status_code == int(expected)
         assert "Database" not in response.text
         assert client.get("/api/health").status_code == 200
+
+
+def test_live_health_is_public_and_minimal_before_jobs(monkeypatch):
+    monkeypatch.setattr("app.database.load_live_adapter", lambda settings: None)
+    settings = Settings(database_url="", ai_mode="live", demo_access_key="private")
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/health").json() == {"status": "ok", "ai_mode": "live"}
+        assert client.get("/api/ready").status_code == 503

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { aiModeOf } from "../lib/agent";
 import { suggestReplies } from "../lib/replies";
 import { EMAIL_SCENARIOS, buildEmail, buildReply } from "../lib/scenarios";
 import { ApiClient, ApiError } from "./client";
@@ -12,6 +11,7 @@ describe.skipIf(!liveTarget)("live workflow", () => {
     "negotiates from a complete brief to a confirmed deal",
     async () => {
       const api = await connect();
+      expect(await ApiClient.aiMode()).toBe("scripted");
       const receipt = await api.ingest(buildEmail(scenario(EMAIL_SCENARIOS, "complete")));
       let deal = await settle(api, receipt);
       expect(deal.state).toBe("PENDING_APPROVAL");
@@ -47,9 +47,10 @@ describe.skipIf(!liveTarget)("live workflow", () => {
     "recovers a stalled deal and rejects a clarification",
     async () => {
       const api = await connect();
+      expect(await ApiClient.aiMode()).toBe("scripted");
       const receipt = await api.ingest(buildEmail(scenario(EMAIL_SCENARIOS, "complete")));
       let deal = await settle(api, receipt);
-      expect(aiModeOf((await api.job(receipt.job_id)).activity)).not.toBe("unknown");
+      expect((await api.job(receipt.job_id)).activity[0].provider).toBe("local-demo");
       deal = await approve(api, deal);
 
       deal = await settle(api, await api.recover(deal.id));

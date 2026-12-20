@@ -42,6 +42,13 @@ export class ApiClient {
     private readonly onUnauthorized: () => void,
   ) {}
 
+  static async aiMode(): Promise<"scripted" | "live" | "unknown"> {
+    const response = await fetch("/api/health", { cache: "no-store" });
+    if (!response.ok) throw await ApiError.from(response);
+    const mode: unknown = (await response.json())?.ai_mode;
+    return mode === "live" || mode === "scripted" ? mode : "unknown";
+  }
+
   /** The demo key is used for this one call and is not kept. */
   static async createSession(demoKey: string): Promise<DemoSession> {
     const headers = demoKey ? { "X-Demo-Key": demoKey } : undefined;

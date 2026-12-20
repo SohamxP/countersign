@@ -28,7 +28,7 @@ const mode = useAiMode();
 /** The disclaimer stays in every mode: nothing leaves the demo workspace. */
 const NOTICES = {
   scripted: "Scripted replies stand in for the AI. No real messages are sent.",
-  live: "A live AI model drafts every message. No real messages are sent.",
+  live: "Live AI assists with negotiation. No real messages are sent.",
   unknown: "Demo data only. No real messages are sent.",
 };
 
