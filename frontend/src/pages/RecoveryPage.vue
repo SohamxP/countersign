@@ -69,7 +69,7 @@ function followUp(dealId: string) {
         <li
           v-for="deal in waiting"
           :key="deal.id"
-          class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_11rem_9rem]"
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_11rem_9rem]"
         >
           <span class="flex min-w-0 flex-col gap-0.5">
             <RouterLink class="truncate text-base font-medium text-ink-gray-9" :to="`/deals/${deal.id}`">
@@ -77,8 +77,8 @@ function followUp(dealId: string) {
             </RouterLink>
             <span class="text-sm text-ink-gray-5">Last activity {{ ago(deal.last_activity) }}</span>
           </span>
-          <span class="hidden md:block"><PersonChip :id="deal.creator_id" /></span>
-          <span class="hidden md:block"><StateBadge :state="deal.state" /></span>
+          <span class="hidden lg:block"><PersonChip :id="deal.creator_id" /></span>
+          <span class="hidden lg:block"><StateBadge :state="deal.state" /></span>
           <span class="flex justify-end">
             <Button
               label="Simulate a stall"

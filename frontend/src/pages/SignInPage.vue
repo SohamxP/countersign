@@ -30,17 +30,14 @@ async function start() {
 <template>
   <main class="flex min-h-screen items-center justify-center bg-surface-gray-1 p-6">
     <form
-      class="flex w-full max-w-sm flex-col gap-4 rounded-7 border border-outline-gray-2 bg-surface-base p-6 shadow-lg"
+      class="flex w-full max-w-sm flex-col gap-4 rounded-7 border border-outline-gray-2 bg-surface-base p-6"
       @submit.prevent="start"
     >
-      <p class="flex items-center gap-2 text-lg font-semibold text-ink-gray-9">
-        <span class="flex size-7 items-center justify-center rounded-3 bg-surface-gray-7 text-ink-white">
-          <span class="lucide-send size-4" />
-        </span>
-        DealPilot
+      <p class="title-display flex items-baseline text-3xl">
+        DealPilot<span class="ml-1 size-1.5 rounded-full bg-accent" aria-hidden="true" />
       </p>
       <div class="flex flex-col gap-1">
-        <h1 class="text-xl font-semibold text-ink-gray-9">Start a demo session</h1>
+        <h1 class="label-mono font-medium text-ink-gray-9">Start a demo session</h1>
         <p class="text-p-base text-ink-gray-6">
           Each session gets its own simulated agency workspace with a brand and a creator.
         </p>

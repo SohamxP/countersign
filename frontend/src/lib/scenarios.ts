@@ -2,7 +2,8 @@ import type { IncomingEmail, Party, Reply } from "../api/types";
 
 /**
  * Bodies copied from backend/fixtures. The scripted backend matches them
- * exactly, so any other wording ends in "Needs clarification".
+ * exactly, so any other wording ends in "Needs clarification". A live backend
+ * reads any wording. Reply suggestions for a deal come from replies.ts.
  */
 export interface EmailScenario {
   key: string;
@@ -66,12 +67,12 @@ export const REPLY_SCENARIOS: ReplyScenario[] = [
   },
 ];
 
-export function buildEmail(scenario: EmailScenario): IncomingEmail {
+export function buildEmail(scenario: Pick<EmailScenario, "sender" | "subject" | "body">): IncomingEmail {
   return {
     event_id: newEventId("email"),
-    sender: scenario.sender,
-    subject: scenario.subject,
-    body: scenario.body,
+    sender: scenario.sender.trim(),
+    subject: scenario.subject.trim(),
+    body: scenario.body.trim(),
     received_at: new Date().toISOString(),
   };
 }

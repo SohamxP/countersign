@@ -66,12 +66,12 @@ const waiting = computed(() => all.value.filter((deal) => NEEDS_MANAGER.includes
         :to="stat.to"
         class="flex items-center gap-3 rounded-5 border border-outline-gray-2 bg-surface-base p-4 hover:border-outline-gray-3"
       >
-        <span class="flex size-9 shrink-0 items-center justify-center rounded-3 bg-surface-gray-2">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-3 bg-surface-gray-2 max-sm:hidden">
           <span class="size-4 text-ink-gray-7" :class="stat.icon" />
         </span>
         <span class="flex min-w-0 flex-col">
-          <span class="truncate text-sm text-ink-gray-5">{{ stat.label }}</span>
-          <span class="text-2xl font-semibold tabular-nums text-ink-gray-9">{{ stat.value ?? "–" }}</span>
+          <span class="label-mono">{{ stat.label }}</span>
+          <span class="title-display text-3xl tabular-nums">{{ stat.value ?? "–" }}</span>
         </span>
       </RouterLink>
     </div>
@@ -86,7 +86,8 @@ const waiting = computed(() => all.value.filter((deal) => NEEDS_MANAGER.includes
       <template v-else>
         <div class="grid gap-5 lg:grid-cols-5">
           <SectionCard class="lg:col-span-3" title="Pipeline" :note="`${all.length} deals. Select a stage to filter.`">
-            <div class="flex flex-col gap-0.5">
+            <!-- Pulled out by the row padding, so the labels line up with the title. -->
+            <div class="-mx-2 flex flex-col gap-0.5">
               <button
                 v-for="stage in stages"
                 :key="stage.state"

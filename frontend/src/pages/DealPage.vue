@@ -43,7 +43,7 @@ const party = computed(() => (view.value ? waitingOn(view.value.state) : null));
       <template v-if="view">
         <header class="flex flex-col gap-4 rounded-5 border border-outline-gray-2 bg-surface-base p-4">
           <div class="flex flex-wrap items-center gap-3">
-            <h1 class="min-w-0 flex-1 text-2xl font-semibold text-ink-gray-9">{{ name.title }}</h1>
+            <h1 class="title-display min-w-0 flex-1 text-3xl">{{ name.title }}</h1>
             <span v-if="view.stalled_at" class="text-sm text-ink-gray-5">
               Stalled {{ ago(view.stalled_at) }}
             </span>
@@ -65,7 +65,7 @@ const party = computed(() => (view.value ? waitingOn(view.value.state) : null));
             <ActionReview v-if="action" :key="action.id" :deal="view" :action="action" />
             <SectionCard title="Conversation" :note="working ? 'The agent is working on this deal' : null">
               <Conversation :messages="view.messages" />
-              <ReplyComposer v-if="party && !working" :deal-id="view.id" :role="party" />
+              <ReplyComposer v-if="party && !working" :deal="view" :role="party" />
 
               <!-- Actions that are not replies: clarification drafts and simulated stalls. -->
               <div

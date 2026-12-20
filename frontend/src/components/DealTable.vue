@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { List, ListCell, ListHeader, ListHeaderCell, ListRow } from "frappe-ui/list";
+import { ListCell, ListHeader, ListHeaderCell, ListRow } from "frappe-ui/list";
 import { useDealViews } from "../api/queries";
 import type { DealSummary } from "../api/types";
 import { ago, money } from "../lib/format";
 import { useDealNames } from "../lib/useDealNames";
+import DataTable from "./DataTable.vue";
 import PersonChip from "./PersonChip.vue";
 import StateBadge from "./StateBadge.vue";
 
@@ -21,8 +22,8 @@ function value(dealId: string) {
 </script>
 
 <template>
-  <List class="px-1.5 pb-1.5" :columns="COLUMNS">
-    <ListHeader class="px-2.5">
+  <DataTable :columns="COLUMNS" min-width="52rem">
+    <ListHeader>
       <ListHeaderCell>Deal</ListHeaderCell>
       <ListHeaderCell>Creator</ListHeaderCell>
       <ListHeaderCell class="justify-end">Value</ListHeaderCell>
@@ -45,5 +46,5 @@ function value(dealId: string) {
         {{ deal.stalled_at ? `Stalled ${ago(deal.stalled_at)}` : ago(deal.last_activity) }}
       </ListCell>
     </ListRow>
-  </List>
+  </DataTable>
 </template>
