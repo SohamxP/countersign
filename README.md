@@ -1,7 +1,20 @@
-# dealpilot
-An agentic AI platform for creator sponsorship negotiation, intelligent email management, and stalled deal recovery.
+# DealPilot
 
-## Phase 1 backend
+DealPilot helps a talent manager negotiate synthetic sponsorships. The Vue 3 client uses TypeScript, Vite and Frappe UI. FastAPI serves the built client and routes requests to a PostgreSQL-backed worker. The separate [Frappe CRM bridge](integrations/frappe/README.md) is optional. The web demo does not deploy Frappe CRM.
+
+## Judge walkthrough
+
+Use the demo key provided separately. The workspace label shows the configured mode before any job runs. Scripted mode uses fixed examples. Live mode uses a pretrained OpenRouter model with deterministic checks. All messages and agreements are simulated.
+
+1. In Inbox, submit **Complete brief**. Inspect the matched creator and review the USD 6,000 pitch in Approvals.
+2. Approve the pitch. Simulate the creator requesting USD 6,500. Inspect the brand-facing proposal and the tools in Agent activity. The authorized budget stays at USD 6,000.
+3. Approve the counteroffer. Choose the brand's explicit approval, then approve the revised message to the creator.
+4. Choose creator acceptance. Verify both parties' evidence and review the final confirmation. Only the manager's last approval produces `CONFIRMED`.
+5. Try **Incomplete brief** for clarification. To try recovery, approve a fresh pitch and request a follow-up while waiting. A new reply cancels a pending follow-up.
+
+For judging use scripted mode for repeatability. See [release evidence and limitations](docs/RELEASE.md) and [live setup](docs/AI.md). Free models can time out, return invalid drafts or exhaust quota.
+
+## Local backend
 
 Run from the repository root with Python 3.12. No API keys, hosted database or
 inference calls are needed for the health check or contract tests.
@@ -14,9 +27,11 @@ python -m pytest -q
 python -m uvicorn app.main:app --app-dir backend --reload
 ```
 
-- [Liveness](http://127.0.0.1:8000/api/health) returns `{"status":"ok"}`.
+- [Liveness](http://127.0.0.1:8000/api/health) returns `{"status":"ok","ai_mode":"scripted"}` or the configured live mode.
 - [Readiness](http://127.0.0.1:8000/api/ready) returns 503 until the app can read the migrated workspaces table.
 - [API docs](http://127.0.0.1:8000/docs) and [OpenAPI](http://127.0.0.1:8000/openapi.json) expose the implemented routes and proposed shared schemas.
+
+For the Vue client follow [frontend setup](frontend/README.md) in another terminal. Node 22 and npm are used for the Docker build. Use the local API for connected tests.
 
 ## PostgreSQL
 
@@ -130,7 +145,7 @@ draft. Unrecognized text stops at `CLARIFICATION_REQUIRED`. There is no automati
 confirmation. Use `GET /api/dashboard`, `/api/creators`, `/api/messages` and
 `/api/deals` for session data. The latter two support limit and offset.
 
-The in-process worker polls only scripted jobs, with a 30-second lease and up to
+The in-process worker processes demo jobs with a 60-second lease and up to
 three attempts. Set `DEMO_WORKER=false` to pause it and `DEMO_MODE=false` to
 disable the demo. This is a local demo with open session creation, no session
 expiry and no production identity system. Keep it off public networks.
@@ -153,20 +168,10 @@ expiry and no production identity system. Keep it off public networks.
 The [async interface](backend/app/orchestration/adapters.py) defines
 `analyze_email`, `interpret_response`, `negotiate` and `recover_deal`.
 Email evidence uses exact excerpts from the originating event. The gateway
-validates returned schemas and applies a 15-second deadline and a six-call
+validates returned schemas and applies a 25-second deadline and a six-call
 read-only tool budget per proposal. The default concurrency is two.
 
-Only manual clarification and recovery currently exercise the proposal gateway.
-They use a local scripted adapter. The [dispatch code](backend/app/orchestration/dispatch.py)
-loads conversation history and policy, closes the transaction, then invokes the
-adapter. The worker verifies the lease, deal version and current policy on return.
-Initial ingestion and reply handling still use deterministic fixture logic inside
-a transaction. Move live calls outside that transaction before integrating them.
-
-Job activity reports local processing time, successful tool names and safe outcome
-summaries. Token counts stay null. No live model, provider fallback or external
-delivery is configured. Run `python -m pytest -q backend/tests/test_adapters.py`
-for isolated contract checks.
+Live calls run outside database transactions. The worker rechecks the lease and deal version before writeback. Agent activity returns provider, reported model, latency, tools, available token usage and sanitized blockers. Scripted jobs use local fixtures and no model. Neither mode sends external messages.
 
 ### AI Intelligence Layer
 
@@ -175,7 +180,7 @@ The OpenRouter free-only AI adapter (`app.ai.adapter:create_adapter`) plugs into
 - **Architecture (`backend/app/ai/`):**
   - `analyze_email(email)` classifies incoming brand emails (`sponsorship`, `spam`, `suspicious`, `other`), extracts `CampaignTerms`, and verifies **exact verbatim substring excerpts** from the source email (`validation.py`).
   - `interpret_response(message, context)` classifies brand/creator replies (`accept`, `conditional_accept`, `object`, `clarify`, `decline`, `unknown`) without ever treating conditional language as acceptance.
-  - `negotiate(context, tools)` defaults to **prefetch mode** (`AI_NEGOTIATION_MODE=prefetch`): code concurrently prefetches backend tool facts (`calculate_feasible_offer`, `check_availability`, `check_exclusivity`, `get_creator_profile`, and `find_alternative_creators` when needed) via `Gateway`, derives policy-permitted actions, runs **1** structured LLM call, enforces guardrails (including brand-facing commission/floor leak checks), and verifies counteroffers with `validate_counteroffer`. (Legacy multi-turn tool loop is preserved via `AI_NEGOTIATION_MODE=agentic`.)
+  - `negotiate(context, tools)` defaults to **prefetch mode** (`AI_NEGOTIATION_MODE=prefetch`): code concurrently prefetches backend tool facts (`calculate_feasible_offer`, `check_availability`, `check_exclusivity`, `get_creator_profile`, and `find_alternative_creators` when needed) via `Gateway`, derives policy-permitted actions, requests one structured proposal with bounded repair, enforces guardrails (including brand-facing commission/floor leak checks), and verifies counteroffers with `validate_counteroffer`. (Legacy multi-turn tool loop is preserved via `AI_NEGOTIATION_MODE=agentic`.)
   - `recover_deal(context, tools)` defaults to **prefetch mode** (`AI_RECOVERY_MODE=prefetch`): gathers waiting party, history, feasibility, and availability via backend tools, deterministically forces manager escalation after `>= 3` rejections, and drafts a concise follow-up or escalation.
 - **Free-only & quota safety:** Only `:free` models on `ALLOWED_FREE_MODELS` (`backend/app/ai/config.py`) are permitted (`openrouter/free` and paid models are rejected). `QuotaTracker` enforces `AI_REQUESTS_PER_MINUTE` (default `15`) and `AI_DAILY_REQUEST_BUDGET` (default `45`), stopping immediately on `429`.
 - **Setup & running locally:**
