@@ -162,6 +162,7 @@ def test_sync_then_confirm(bridge):
     assert doc["custom_dealpilot_brand"] == "Example"
     assert doc["custom_dealpilot_activity"] == "today"
     assert api.crm.permission(doc, user="other") is False
+    assert api.crm.permission(doc, user=doc.owner) is True
     result = api.sync("d")
     assert "error" in result and "private" not in str(result)
     assert doc["custom_dealpilot_version"] == 5

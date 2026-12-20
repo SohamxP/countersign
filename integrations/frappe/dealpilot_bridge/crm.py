@@ -93,8 +93,8 @@ def install_review_button():
 
 
 def permission(doc, user=None, **kwargs):
-    if doc.get(PREFIX + "id") and doc.owner != (user or frappe.session.user):
-        return False
+    """Only the owner may open a DealPilot deal. Frappe reads a falsy result as a denial."""
+    return not doc.get(PREFIX + "id") or doc.owner == (user or frappe.session.user)
 
 
 def condition(user=None, **kwargs):
