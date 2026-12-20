@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 def test_health_without_database():
     with TestClient(create_app(Settings(database_url=""))) as client:
         assert client.get("/api/health").json() == {"status": "ok", "ai_mode": "scripted"}
+        assert client.get("/openapi.json").json()["info"]["title"] == "Countersign"
         assert client.get("/api/ready").status_code == 503
 
 

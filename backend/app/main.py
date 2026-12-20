@@ -11,7 +11,7 @@ from app.schemas import shared_components
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    app = FastAPI(title="DealPilot", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Countersign", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings or Settings()
     app.include_router(router, prefix="/api")
     app.include_router(workflow, prefix="/api")
